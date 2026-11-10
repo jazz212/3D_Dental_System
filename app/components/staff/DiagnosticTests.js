@@ -40,6 +40,15 @@ const emptyTable = () => ({
   rows: [emptyRow(), emptyRow()],
 });
 
+// The form's starting value. Exported so the intake page can hold the state
+// (and save it) instead of this component keeping it to itself.
+export const createEmptyDiagnostics = () => ({
+  diagnosticTables: [emptyTable()],
+  radiographicInterpretation: "",
+  tentativeDiagnosis: [""],
+  treatmentPlan: [""],
+});
+
 function DiagnosticTable({ table, index, canRemove, onRemoveTable, onRowChange, onAddRow, onRemoveRow }) {
   return (
     <section className={panelClass}>
@@ -151,13 +160,9 @@ function NumberedField({ index, value, label, placeholder, onChange, onRemove, d
   );
 }
 
-export default function DiagnosticTestsSection({ value, onChange, onSave, onDiscard }) {
-  const [internal, setInternal] = useState({
-    diagnosticTables: [emptyTable()],
-    radiographicInterpretation: "",
-    tentativeDiagnosis: [""],
-    treatmentPlan: [""],
-  });
+// saving disables the Save button while the parent writes to the database.
+export default function DiagnosticTestsSection({ value, onChange, onSave, onDiscard, saving = false }) {
+  const [internal, setInternal] = useState(createEmptyDiagnostics);
 
   const data = value ?? internal;
   const update = (next) => (onChange ? onChange(next) : setInternal(next));
@@ -320,11 +325,11 @@ export default function DiagnosticTestsSection({ value, onChange, onSave, onDisc
           </div>
 
           <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4 sm:gap-4">
-            <button type="button" onClick={onDiscard} className={secondaryButtonClass}>
+            <button type="button" onClick={onDiscard} disabled={saving} className={secondaryButtonClass}>
               Discard changes
             </button>
-            <button type="button" onClick={onSave} className={primaryButtonClass}>
-              Save
+            <button type="button" onClick={onSave} disabled={saving} className={primaryButtonClass}>
+              {saving ? "Saving..." : "Save"}
             </button>
           </div>
         </section>

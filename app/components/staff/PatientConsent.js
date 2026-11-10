@@ -21,8 +21,9 @@ const todayISO = () => {
 };
 
 // patientSignature is the drawn signature as a PNG data URL ("" = unsigned).
-const emptyConsent = () => ({
-  patientName: "",
+// Exported so the intake page can hold the state and pre-fill the name.
+export const createEmptyConsent = (patientName = "") => ({
+  patientName,
   patientSignature: "",
   patientDate: todayISO(),
   witnessName: "",
@@ -204,8 +205,9 @@ function Field({ id, label, error, className = "", ...inputProps }) {
   );
 }
 
-export default function PatientConsent({ value, onChange, onSave, onDiscard }) {
-  const [internal, setInternal] = useState(emptyConsent);
+// saving disables the Save button while the parent writes to the database.
+export default function PatientConsent({ value, onChange, onSave, onDiscard, saving = false }) {
+  const [internal, setInternal] = useState(() => createEmptyConsent());
   const [errors, setErrors] = useState({});
 
   const data = value ?? internal;
@@ -225,7 +227,7 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard }) {
   const handleDiscard = () => {
     setErrors({});
     if (onDiscard) onDiscard();
-    else setInternal(emptyConsent());
+    else setInternal(createEmptyConsent());
   };
 
   const nameShown = data.patientName.trim();
@@ -364,11 +366,11 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard }) {
           </div>
 
           <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4 sm:gap-4">
-            <button type="button" onClick={handleDiscard} className={secondaryButtonClass}>
+            <button type="button" onClick={handleDiscard} disabled={saving} className={secondaryButtonClass}>
               Discard changes
             </button>
-            <button type="button" onClick={handleSave} className={primaryButtonClass}>
-              Save
+            <button type="button" onClick={handleSave} disabled={saving} className={primaryButtonClass}>
+              {saving ? "Saving..." : "Save"}
             </button>
           </div>
         </section>

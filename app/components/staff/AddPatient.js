@@ -7,9 +7,11 @@ import {
   createExamination,
   fetchPatientRecord,
 } from "@/lib/patients";
+import { createDiagnosticTest, isDiagnosticsEmpty } from "@/lib/diagnosticTests";
+import { createPatientConsent } from "@/lib/patientConsents";
 import { fieldClass, primaryButtonClass } from "./staffStyles";
-import DiagnosticTests from "./DiagnosticTests";
-import PatientConsent from "./PatientConsent";
+import DiagnosticTests, { createEmptyDiagnostics } from "./DiagnosticTests";
+import PatientConsent, { createEmptyConsent } from "./PatientConsent";
 
 // Radio and checkbox rows. On touch screens the whole label grows to 44px
 // so a finger can hit the option text, not just the small box.
@@ -129,9 +131,10 @@ export default function AddPatient({ patientId, completingIntake = false }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [recordNumber, setRecordNumber] = useState(null);
-  // Bumped by "Discard changes" on the diagnostic tests step so the form
-  // remounts empty (DiagnosticTests keeps its own state).
-  const [diagnosticsKey, setDiagnosticsKey] = useState(0);
+  // Steps 4 and 5 are held here so they can be saved; the step components
+  // only draw them.
+  const [diagnostics, setDiagnostics] = useState(createEmptyDiagnostics);
+  const [consent, setConsent] = useState(() => createEmptyConsent());
   // Only used when completing intake: the form waits for the existing record.
   const [existingLoadState, setExistingLoadState] = useState(
     completingIntake ? "loading" : "ready",
@@ -207,6 +210,8 @@ export default function AddPatient({ patientId, completingIntake = false }) {
         const patient = await createPatientWithHistory(patientId, profile, history);
         setRecordNumber(patient.patient_id);
       }
+      // The consent form's name line starts as the name just saved.
+      setConsent((prev) => ({ ...prev, patientName: profile.fullName.trim() }));
       setStep(2);
     } catch (err) {
       if (err.code === "23505") {
@@ -234,8 +239,39 @@ export default function AddPatient({ patientId, completingIntake = false }) {
     }
   };
 
+  // A step left completely empty is skipped rather than saved as a blank form.
+  const handleSaveDiagnostics = async () => {
+    if (isDiagnosticsEmpty(diagnostics)) {
+      setStep(5);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await createDiagnosticTest(patientId, diagnostics);
+      setStep(5);
+    } catch {
+      setError("Diagnostic tests weren't saved. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // Where the form goes once the consent step is done.
   const finishHref = completingIntake ? `/dashboard/patient-records/${patientId}` : "/dashboard";
+
+  // PatientConsent only calls this once the name, signature and date are filled.
+  const handleSaveConsent = async (signedConsent) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await createPatientConsent(patientId, signedConsent);
+      router.push(finishHref);
+    } catch {
+      setError("The consent wasn't saved. Check your connection and try again.");
+      setSaving(false);
+    }
+  };
 
   if (existingLoadState === "loading") {
     return (
@@ -1352,17 +1388,23 @@ export default function AddPatient({ patientId, completingIntake = false }) {
                 </div>
               </>
             )}
-            {/* Diagnostic tests and consent are not stored in the database
-                yet; their Save buttons only move the form along. */}
             {step === 4 && (
               <DiagnosticTests
-                key={diagnosticsKey}
-                onSave={() => setStep(5)}
-                onDiscard={() => setDiagnosticsKey((k) => k + 1)}
+                value={diagnostics}
+                onChange={setDiagnostics}
+                onSave={handleSaveDiagnostics}
+                onDiscard={() => setDiagnostics(createEmptyDiagnostics())}
+                saving={saving}
               />
             )}
             {step === 5 && (
-              <PatientConsent onSave={() => router.push(finishHref)} />
+              <PatientConsent
+                value={consent}
+                onChange={setConsent}
+                onSave={handleSaveConsent}
+                onDiscard={() => setConsent(createEmptyConsent(profile.fullName.trim()))}
+                saving={saving}
+              />
             )}
           </div>
           {/* Footer buttons */}
