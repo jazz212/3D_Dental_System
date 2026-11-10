@@ -221,7 +221,7 @@ function PatientRecordView({ record }) {
       <PatientHeader patient={patient} onBook={() => setIsBooking(true)} />
 
       <div className="mt-6 flex flex-col gap-4">
-        <MedicalStatus medicalHistory={medicalHistory} />
+        <MedicalStatus patient={patient} medicalHistory={medicalHistory} />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
@@ -375,7 +375,7 @@ function describeAge(patient) {
 /* ---------- Medical status ---------- */
 // Allergies lead because the dentist must see them before treating, not
 // scroll to find them.
-function MedicalStatus({ medicalHistory }) {
+function MedicalStatus({ patient, medicalHistory }) {
   const rows = medicalHistory
     ? [
         ["Medication", medicalHistory.takes_medication ? medicalHistory.medication_details || "Yes (not specified)" : "None reported"],
@@ -389,7 +389,7 @@ function MedicalStatus({ medicalHistory }) {
     // so it stays short enough to leave the timeline on the first screen.
     <Panel title="Medical Status">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <AllergyNotice medicalHistory={medicalHistory} />
+        <AllergyNotice patient={patient} medicalHistory={medicalHistory} />
         {rows.length > 0 && <DetailGrid rows={rows} />}
       </div>
     </Panel>
@@ -402,15 +402,29 @@ function describeSmoking(medicalHistory) {
   return sticks ? `Yes, ${sticks} sticks a day` : "Yes";
 }
 
-function AllergyNotice({ medicalHistory }) {
+function AllergyNotice({ patient, medicalHistory }) {
   if (!medicalHistory) {
     return (
       <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-        <p className="text-sm">
-          <span className="font-semibold">No medical history on file.</span> Ask
-          about allergies and medication before treatment.
-        </p>
+        <div className="flex flex-col gap-3 text-sm">
+          <p>
+            <span className="font-semibold">No medical history on file.</span> Ask
+            about allergies and medication before treatment.
+          </p>
+          {/* Patients booked online or by name at the desk start with a basic
+              record; the intake form fills in the rest without a duplicate.
+              Archived patients are restored first, like booking. */}
+          {!patient.archived_at && (
+            <Link
+              href={`/dashboard/patient-records/${patient.id}/intake`}
+              className={`${primaryButtonClass} inline-flex w-fit items-center gap-2 hover:bg-[#004d45]`}
+            >
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+              Complete intake
+            </Link>
+          )}
+        </div>
       </div>
     );
   }
