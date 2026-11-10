@@ -62,10 +62,13 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
   }, [todayString]);
 
   // Recomputed on every render so ticking a longer service moves the end time.
+  // No time is suggested until a service is ticked: the duration depends on
+  // it, and showing a time first reads as if a choice was already made.
   const now = new Date();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const hasServices = formData.services.length > 0;
   const durationMinutes = estimateDurationMinutes(formData.services);
-  const slot = suggestWalkInSlot(nowMinutes, durationMinutes, bookedRanges);
+  const slot = hasServices ? suggestWalkInSlot(nowMinutes, durationMinutes, bookedRanges) : null;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -210,12 +213,18 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
           <p
             role="status"
             className={`rounded-lg px-3 py-2 text-sm tabular-nums ${
-              slot ? "bg-[#F0FDFA] text-[#004D45]" : "bg-amber-50 text-amber-800"
+              !hasServices
+                ? "bg-gray-50 text-gray-600"
+                : slot
+                  ? "bg-[#F0FDFA] text-[#004D45]"
+                  : "bg-amber-50 text-amber-800"
             }`}
           >
-            {slot
-              ? `Today · ${formatTime(slot.startTime)} – ${formatTime(slot.endTime)} (about ${durationMinutes} minutes)`
-              : "No free slot is left today for this visit."}
+            {!hasServices
+              ? "Pick the services to see when the visit fits today."
+              : slot
+                ? `Today · ${formatTime(slot.startTime)} – ${formatTime(slot.endTime)} (about ${durationMinutes} minutes)`
+                : "No free slot is left today for this visit."}
           </p>
 
           <div className="flex flex-col gap-1">
