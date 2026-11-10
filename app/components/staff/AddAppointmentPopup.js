@@ -16,6 +16,7 @@ import {
 import {
   START_TIME_OPTIONS,
   END_TIME_OPTIONS,
+  getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
 } from "@/lib/appointmentTimes";
@@ -24,6 +25,9 @@ import PatientPicker from "./PatientPicker";
 // initialPatient ({ id, full_name, contact_number }) comes from "Book
 // appointment" on a patient's page. Without it the form starts empty.
 export default function NewAppointment({ onClose, onAppointmentAdded, initialPatient }) {
+  // A booking is always for a visit still to come, so past dates are greyed
+  // out in the picker (min) and refused on submit in case one is typed.
+  const todayString = getLocalDateString(new Date());
   const [formData, setFormData] = useState({
     patientId: initialPatient?.id || "",
     patientName: initialPatient?.full_name || "",
@@ -132,6 +136,11 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     }
     if (!formData.date) {
       setFieldErrors((prev) => ({ ...prev, date: true }));
+      isValid = false;
+    }
+    else if (formData.date < todayString) {
+      setFieldErrors((prev) => ({ ...prev, date: true }));
+      setError("That date has already passed. Pick today or a later date.");
       isValid = false;
     }
     if (!formData.startTime) {
@@ -263,6 +272,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
               id="new-date"
               name="date"
               type="date"
+              min={todayString}
               value={formData.date}
               onChange={handleChange}
               className={fieldClass(fieldErrors.date)}

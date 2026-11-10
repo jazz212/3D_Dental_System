@@ -33,3 +33,13 @@
     min-width: 44px;
   }
 }
+
+/* Days that have passed are shaded and their numbers dimmed, so the month
+   view shows at a glance where "today" is and that nothing can be booked
+   before it. FullCalendar sets .fc-day-past itself. */
+.fc .fc-day-past {
+  background-color: #f9fafb;
+}
+.fc .fc-day-past .fc-daygrid-day-number {
+  color: #9ca3af;
+}

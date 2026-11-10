@@ -16,6 +16,7 @@ import {
 import {
   START_TIME_OPTIONS,
   END_TIME_OPTIONS,
+  getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
   toSlotValue,
@@ -23,6 +24,12 @@ import {
 import PatientPicker from "./PatientPicker";
 
 export default function EditAppointment({ onClose, onSave, appointment }) {
+  // Past dates are greyed out, except that an appointment already in the past
+  // may keep its own date (e.g. fixing a typo in its notes). It still can't be
+  // moved to another past date.
+  const todayString = getLocalDateString(new Date());
+  const savedDate = appointment?.appointment_date || todayString;
+  const earliestDate = savedDate < todayString ? savedDate : todayString;
   const [formData, setFormData] = useState({
     patientId: appointment?.patient_id || "",
     patientName: appointment?.patient_name || "",
@@ -141,6 +148,11 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
       setFieldErrors((prev) => ({ ...prev, date: true }));
       isValid = false;
     }
+    else if (formData.date < earliestDate) {
+      setFieldErrors((prev) => ({ ...prev, date: true }));
+      setError("That date has already passed. Pick today or a later date.");
+      isValid = false;
+    }
     if (!formData.startTime) {
       setFieldErrors((prev) => ({ ...prev, startTime: true }));
       isValid = false;
@@ -234,6 +246,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
               id="edit-date"
               name="date"
               type="date"
+              min={earliestDate}
               value={formData.date}
               onChange={handleChange}
               className={fieldClass(fieldErrors.date)}
