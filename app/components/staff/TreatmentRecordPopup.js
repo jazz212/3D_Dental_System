@@ -28,12 +28,15 @@ const NO_ERRORS = {
   amountPaid: false,
 };
 
-// Adds a treatment record, or edits one when `record` is given.
-export default function TreatmentRecordPopup({ patientId, record, onClose, onSaved }) {
+// Adds a treatment record, or edits one when `record` is given. `visit` (an
+// appointment_details row) is set when opened right after a visit is marked
+// completed: the date and service are filled in from it and the record is
+// linked to that visit.
+export default function TreatmentRecordPopup({ patientId, record, visit, onClose, onSaved }) {
   const isEditing = Boolean(record);
   const [formData, setFormData] = useState({
-    date: record?.procedure_date || getLocalDateString(new Date()),
-    procedure: record?.procedure || "",
+    date: record?.procedure_date || visit?.appointment_date || getLocalDateString(new Date()),
+    procedure: record?.procedure || visit?.service || "",
     toothNumbers: formatToothNumbers(record?.tooth_numbers),
     dentist: record?.dentist || "",
     // numeric columns can come back as strings; show them with 2 decimals.
@@ -96,7 +99,7 @@ export default function TreatmentRecordPopup({ patientId, record, onClose, onSav
       if (isEditing) {
         await updateTreatmentRecord(record.id, formData);
       } else {
-        await createTreatmentRecord(patientId, formData);
+        await createTreatmentRecord(patientId, formData, visit?.id);
       }
       onSaved();
       onClose();
@@ -113,6 +116,12 @@ export default function TreatmentRecordPopup({ patientId, record, onClose, onSav
     <Dialog title={isEditing ? "Edit treatment record" : "New treatment record"} onClose={onClose} wide>
       <form onSubmit={handleSubmit} noValidate>
         <div className={dialogBodyClass}>
+          {visit && (
+            <p className="rounded-lg bg-[#F0FDFA] px-3 py-2 text-sm text-[#004D45]">
+              Recording what was done at {visit.patient_name}&apos;s visit just marked
+              completed. Adjust the procedure and amounts, then save.
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
               <label htmlFor="treatment-date" className={labelClass}>

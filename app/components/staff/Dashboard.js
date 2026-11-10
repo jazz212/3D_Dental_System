@@ -37,6 +37,7 @@ import ScheduleRequestPopup from "./ScheduleRequestPopup";
 import DeleteTreatmentPopup from "./DeleteTreatmentPopup";
 import AppointmentDetailsPopup from "./AppointmentDetailsPopup";
 import EditAppointmentPopup from "./EditAppointmentPopup";
+import TreatmentRecordPopup from "./TreatmentRecordPopup";
 import UpcomingVisits from "./UpcomingVisits";
 import Pagination from "./Pagination";
 import {
@@ -128,6 +129,13 @@ export default function Dashboard() {
   // an "already changed" message straight away.
   const [statusActionError, setStatusActionError] = useState(null);
   const [statusChangingId, setStatusChangingId] = useState(null);
+  // The visit just marked completed, while the treatment record form for it
+  // is open. Marking a visit done and writing down what was done are one
+  // step for the dentist, so the form opens by itself.
+  const [completedVisit, setCompletedVisit] = useState(null);
+  // Shown instead of the form when the completed visit has no patient record
+  // (bookings saved before every visit was linked to a patient).
+  const [completedNotice, setCompletedNotice] = useState(null);
   // Cancelled and no-show bookings still show in upcomingVisits, but those
   // patients aren't coming.
   const todayString = getLocalDateString(new Date());
@@ -277,9 +285,19 @@ export default function Dashboard() {
 
     setStatusChangingId(appointment.id);
     setStatusActionError(null);
+    setCompletedNotice(null);
     try {
       await changeAppointmentStatus(appointment.id, newStatus);
       refreshAppointments();
+      if (newStatus === "completed") {
+        if (appointment.patient_id) {
+          setCompletedVisit(appointment);
+        } else {
+          setCompletedNotice(
+            `${appointment.patient_name}'s visit is marked completed, but it isn't linked to a patient record, so the treatment can't be recorded here. Open their patient record to add it.`,
+          );
+        }
+      }
     } catch (err) {
       if (err?.code === STATUS_ALREADY_CHANGED_CODE) {
         setStatusActionError(
@@ -607,6 +625,11 @@ export default function Dashboard() {
             {statusActionError}
           </p>
         )}
+        {completedNotice && (
+          <p role="status" className="mx-4 mb-3 text-sm text-amber-800 bg-amber-50 p-3 rounded">
+            {completedNotice}
+          </p>
+        )}
 
         {/* Phones: one card per appointment, so status and actions are on
             screen without scrolling sideways. From sm the table is used. */}
@@ -786,6 +809,14 @@ export default function Dashboard() {
           onClose={() => setEditOpen(false)}
           onSave={refreshAppointments}
           appointment={appointmentToEdit}
+        />
+      )}
+      {completedVisit && (
+        <TreatmentRecordPopup
+          patientId={completedVisit.patient_id}
+          visit={completedVisit}
+          onClose={() => setCompletedVisit(null)}
+          onSaved={() => {}}
         />
       )}
     </div>
