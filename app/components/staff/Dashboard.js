@@ -9,6 +9,7 @@ import {
   CalendarX,
   CircleCheck,
   Ellipsis,
+  Footprints,
 } from "lucide-react";
 import CalendarView from "./CalendarView";
 import Link from "next/link";
@@ -20,6 +21,7 @@ import {
   changeAppointmentStatus,
   STATUS_ACTION_FROM,
   STATUS_ALREADY_CHANGED_CODE,
+  VISIT_TYPE_LABELS,
 } from "@/lib/appointments";
 import {
   ALREADY_HANDLED_CODE,
@@ -29,6 +31,7 @@ import {
 } from "@/lib/appointmentRequests";
 import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
 import AddAppointmentPopup from "./AddAppointmentPopup";
+import AddWalkInPopup from "./AddWalkInPopup";
 import PendingRequests from "./PendingRequests";
 import ScheduleRequestPopup from "./ScheduleRequestPopup";
 import DeleteTreatmentPopup from "./DeleteTreatmentPopup";
@@ -91,6 +94,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
+  const [walkInOpen, setWalkInOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -103,6 +107,8 @@ export default function Dashboard() {
   const totalPages = Math.max(1, Math.ceil(totalAppointments / appointmentsPerPage));
   // "all" or one of the STATUS_LABELS keys.
   const [statusFilter, setStatusFilter] = useState("all");
+  // "all" or one of the VISIT_TYPE_LABELS keys.
+  const [visitTypeFilter, setVisitTypeFilter] = useState("all");
   // One of the TIMEFRAME_TABS values.
   const [timeframe, setTimeframe] = useState("upcoming");
   // { appointment, top, left, openUp } while a row's ⋯ menu is open.
@@ -148,6 +154,12 @@ export default function Dashboard() {
   const handleStatusFilterChange = (e) => {
     setLoading(true);
     setStatusFilter(e.target.value);
+    setCurrentPage(1);
+  };
+
+  const handleVisitTypeFilterChange = (e) => {
+    setLoading(true);
+    setVisitTypeFilter(e.target.value);
     setCurrentPage(1);
   };
 
@@ -300,6 +312,7 @@ export default function Dashboard() {
           statusFilter === "all" ? null : statusFilter,
           timeframe,
           todayString,
+          visitTypeFilter === "all" ? null : visitTypeFilter,
         );
         if (ignore) return;
         setAppointments(result.appointments);
@@ -318,7 +331,7 @@ export default function Dashboard() {
     return () => {
       ignore = true;
     };
-  }, [currentPage, statusFilter, timeframe, todayString, refreshKey]);
+  }, [currentPage, statusFilter, visitTypeFilter, timeframe, todayString, refreshKey]);
 
   useEffect(() => {
     let ignore = false;
@@ -371,6 +384,14 @@ export default function Dashboard() {
       <span className="font-semibold text-[#00685F]">Today</span>
     ) : (
       formatTableDate(appt.appointment_date, todayString)
+    );
+
+  // Bookings are the normal case, so only walk-ins get a tag next to the name.
+  const renderWalkInTag = (appt) =>
+    appt.visit_type === "walk_in" && (
+      <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 align-middle">
+        {VISIT_TYPE_LABELS.walk_in}
+      </span>
     );
 
   const renderStatusPill = (appt) => (
@@ -439,6 +460,16 @@ export default function Dashboard() {
             <Plus aria-hidden="true" className="w-4 h-4 text-[#00685F]" />
             Add New Patient
           </Link>
+
+          {/* A patient at the desk right now: no date or time to pick */}
+          <button
+            type="button"
+            onClick={() => setWalkInOpen(true)}
+            className={`${secondaryButtonClass} flex items-center gap-2`}
+          >
+            <Footprints aria-hidden="true" className="w-4 h-4 text-[#00685F]" />
+            Add Walk-in
+          </button>
 
           <button
             type="button"
@@ -545,6 +576,24 @@ export default function Dashboard() {
                 className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#00685F]"
               />
             </div>
+
+            {/* Booked vs walk-in, same look as the status filter */}
+            <div className="relative bg-gray-100 rounded-full p-1">
+              <select
+                value={visitTypeFilter}
+                onChange={handleVisitTypeFilterChange}
+                aria-label="Filter appointments by visit type"
+                className="appearance-none bg-white shadow-sm rounded-full pl-4 pr-9 py-1.5 pointer-coarse:min-h-11 text-base sm:text-sm font-medium text-[#00685F] cursor-pointer outline-none transition-shadow duration-150 hover:shadow focus-visible:ring-2 focus-visible:ring-[#00685F]/30"
+              >
+                <option value="all">All Visits</option>
+                <option value="booked">{VISIT_TYPE_LABELS.booked}</option>
+                <option value="walk_in">{VISIT_TYPE_LABELS.walk_in}</option>
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#00685F]"
+              />
+            </div>
           </div>
         </div>
 
@@ -572,7 +621,10 @@ export default function Dashboard() {
             appointments.map((appt) => (
               <li key={appt.id} className="flex flex-col gap-2 px-4 py-3">
                 <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 font-medium break-words">{appt.patient_name}</p>
+                  <p className="min-w-0 font-medium break-words">
+                    {appt.patient_name}
+                    {renderWalkInTag(appt)}
+                  </p>
                   <div className="shrink-0">{renderStatusPill(appt)}</div>
                 </div>
                 <p className="text-sm text-gray-600 tabular-nums">
@@ -618,6 +670,7 @@ export default function Dashboard() {
                   <tr key={appt.id} className="hover:bg-gray-50">
                     <td className={`${tableCellClass} font-medium`}>
                       {appt.patient_name}
+                      {renderWalkInTag(appt)}
                     </td>
                     <td className={`${tableCellClass} tabular-nums whitespace-nowrap`}>
                       {renderAppointmentDate(appt)}
@@ -699,6 +752,12 @@ export default function Dashboard() {
       {open && (
         <AddAppointmentPopup
           onClose={() => setOpen(false)}
+          onAppointmentAdded={refreshAppointments}
+        />
+      )}
+      {walkInOpen && (
+        <AddWalkInPopup
+          onClose={() => setWalkInOpen(false)}
           onAppointmentAdded={refreshAppointments}
         />
       )}

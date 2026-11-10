@@ -1,5 +1,6 @@
 "use client";
 import { formatTime } from "@/lib/appointmentTimes";
+import { VISIT_TYPE_LABELS } from "@/lib/appointments";
 import Dialog, { dialogBodyClass, dialogFooterClass } from "./Dialog";
 import { secondaryButtonClass } from "./staffStyles";
 import PhoneLink from "./PhoneLink";
@@ -21,6 +22,8 @@ export default function AppointmentDetailsPopup({ onClose, appointment }) {
       value: `${formatTime(appointment.start_time)} – ${formatTime(appointment.end_time)}`,
     },
     { label: "Service", value: appointment.service || "N/A" },
+    // Rows saved before visit_type existed have none in memory; they were bookings.
+    { label: "Visit type", value: VISIT_TYPE_LABELS[appointment.visit_type] || "Booked" },
     { label: "Notes", value: appointment.notes || "No notes" },
   ];
 
