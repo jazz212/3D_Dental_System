@@ -83,9 +83,10 @@ export default function TreatmentRecordPopup({ patientId, record, onClose, onSav
           : null,
     );
     setFieldErrors(nextErrors);
+    // One fixed sentence, so the wording doesn't depend on how many are wrong.
     setToothError(
       invalid.length > 0
-        ? `${invalid.join(", ")} ${invalid.length === 1 ? "isn't a" : "aren't"} valid FDI tooth ${invalid.length === 1 ? "number" : "numbers"}. Use 11–18, 21–28, 31–38 or 41–48.`
+        ? `Not valid FDI tooth numbers: ${invalid.join(", ")}. Use 11–18, 21–28, 31–38 or 41–48.`
         : null,
     );
     if (Object.values(nextErrors).some(Boolean)) return;

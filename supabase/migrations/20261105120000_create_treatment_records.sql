@@ -70,3 +70,12 @@ with check (public.is_staff());
 create policy "Staff can delete treatment records"
 on public.treatment_records for delete to authenticated
 using (public.is_staff());
+
+-- Undo (run by hand if this migration has to be rolled back):
+-- drop policy "Staff can delete treatment records" on public.treatment_records;
+-- drop policy "Staff can update treatment records" on public.treatment_records;
+-- drop policy "Staff can insert treatment records" on public.treatment_records;
+-- drop policy "Staff can view treatment records" on public.treatment_records;
+-- drop trigger treatment_records_set_updated_at on public.treatment_records;
+-- drop function public.treatment_records_set_updated_at();
+-- drop table public.treatment_records;

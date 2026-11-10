@@ -80,6 +80,8 @@ export default function TreatmentRecords({ patientId }) {
     reload();
   };
 
+  const isArchived = Boolean(patient?.archived_at);
+
   const closeDelete = () => {
     setRecordToDelete(null);
     setDeleteError(null);
@@ -144,21 +146,42 @@ export default function TreatmentRecords({ patientId }) {
         <>
           <header className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold text-gray-900 break-words sm:text-3xl">
-                Treatment Records
-              </h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 className="text-2xl font-bold text-gray-900 break-words sm:text-3xl">
+                  Treatment Records
+                </h1>
+                {/* Same pill as the patient record page, so staff can tell at a
+                    glance that this patient is archived. */}
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${
+                    isArchived ? "bg-gray-100 text-gray-700" : "bg-[#F0FDFA] text-[#004D45]"
+                  }`}
+                >
+                  {isArchived ? "Archived" : "Active"}
+                </span>
+              </div>
               <p className="mt-1 text-sm text-gray-600 tabular-nums">
                 {patient.full_name} · ID {patient.patient_id}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsAdding(true)}
-              className={`${primaryButtonClass} flex shrink-0 items-center justify-center gap-2`}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add record
-            </button>
+            {/* Archived patients are inactive, like the patient record page's
+                booking rule: their past treatment stays readable but can't be
+                changed until they are restored. */}
+            {isArchived ? (
+              <p className="max-w-xs text-sm text-gray-600 sm:text-right">
+                Archived patients&apos; records are read-only. Restore them in
+                Patient Records to add or change entries.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsAdding(true)}
+                className={`${primaryButtonClass} flex shrink-0 items-center justify-center gap-2`}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add record
+              </button>
+            )}
           </header>
 
           <section className={`${panelClass} mt-6 overflow-hidden`}>
@@ -170,6 +193,7 @@ export default function TreatmentRecords({ patientId }) {
             ) : (
               <TreatmentTable
                 records={records}
+                readOnly={isArchived}
                 onEdit={setRecordToEdit}
                 onDelete={setRecordToDelete}
               />
@@ -210,7 +234,8 @@ export default function TreatmentRecords({ patientId }) {
 const moneyCellClass = `${tableCellClass} text-right tabular-nums whitespace-nowrap`;
 const moneyHeaderClass = `${tableHeaderCellClass} text-right!`;
 
-function TreatmentTable({ records, onEdit, onDelete }) {
+// readOnly hides the Edit and Delete buttons (archived patients).
+function TreatmentTable({ records, readOnly, onEdit, onDelete }) {
   // Summed in centavos so the totals don't pick up float rounding errors.
   const totalCentavos = records.reduce((sum, record) => sum + toCentavos(record.total_amount), 0);
   const paidCentavos = records.reduce((sum, record) => sum + toCentavos(record.amount_paid), 0);
@@ -255,22 +280,26 @@ function TreatmentTable({ records, onEdit, onDelete }) {
                   {formatPeso(record.balance)}
                 </td>
                 <td className={`${tableCellClass} whitespace-nowrap text-right`}>
-                  <button
-                    type="button"
-                    onClick={() => onEdit(record)}
-                    aria-label={`Edit ${description}`}
-                    className={rowActionButtonClass}
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(record)}
-                    aria-label={`Delete ${description}`}
-                    className={`${rowActionButtonClass} hover:text-red-600! hover:bg-red-50!`}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  {!readOnly && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onEdit(record)}
+                        aria-label={`Edit ${description}`}
+                        className={rowActionButtonClass}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(record)}
+                        aria-label={`Delete ${description}`}
+                        className={`${rowActionButtonClass} hover:text-red-600! hover:bg-red-50!`}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
             );
