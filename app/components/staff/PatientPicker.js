@@ -8,8 +8,9 @@ const SEARCH_DELAY_MS = 250;
 
 // The patient name box in the booking forms. Typing searches registered
 // patients; choosing one links the booking to them (so it shows on their
-// patient page). Staff can still just type a name for a walk-in who isn't
-// registered yet; that booking is saved unlinked.
+// patient page). Staff can still just type a name for someone who isn't
+// registered yet; a basic patient record is then created when the visit is
+// saved (lib/appointments.js), so every visit belongs to a patient.
 export default function PatientPicker({
   id,
   patientName,
