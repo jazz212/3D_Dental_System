@@ -9,6 +9,7 @@ import {
   VISIT_ALREADY_LINKED_CODE,
 } from "@/lib/appointments";
 import TreatmentRecordPopup from "./TreatmentRecordPopup";
+import { isPhoneNumberFormatError, PHONE_NUMBER_HINT, phoneNumberProblem } from "@/lib/phoneNumber";
 import { createDiagnosticTest, isDiagnosticsEmpty } from "@/lib/diagnosticTests";
 import { createPatientConsent } from "@/lib/patientConsents";
 import { formatAge, isFutureDate } from "@/lib/age";
@@ -206,6 +207,11 @@ export default function AddPatient({ patientId, visitId = null }) {
       setError("Birth date can't be in the future.");
       return;
     }
+    const phoneProblem = phoneNumberProblem(profile.contactNumber);
+    if (phoneProblem) {
+      setError(phoneProblem);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -220,6 +226,8 @@ export default function AddPatient({ patientId, visitId = null }) {
     } catch (err) {
       if (err.code === "23505") {
         setError("A patient with this email already exists.");
+      } else if (isPhoneNumberFormatError(err)) {
+        setError(PHONE_NUMBER_HINT);
       } else {
         setError("Patient wasn't saved. Check your connection and try again.");
       }

@@ -15,12 +15,12 @@ import {
   translateRequestError,
 } from "@/lib/appointmentRequests";
 import {
-  START_TIME_OPTIONS,
-  END_TIME_OPTIONS,
   getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
 } from "@/lib/appointmentTimes";
+import { useClinicHours } from "@/lib/useClinicHours";
+import TimeSlotSelects from "./TimeSlotSelects";
 
 export default function ScheduleRequestPopup({ request, onClose, onRequestHandled }) {
   const todayString = getLocalDateString(new Date());
@@ -34,6 +34,7 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
   // date are ignored instead of reset inside the effect.
   const [booked, setBooked] = useState({ date: "", ranges: [] });
   const bookedRanges = booked.date === slot.date ? booked.ranges : [];
+  const { weekHours, hoursFailed } = useClinicHours();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   // The booking is saved but the email failed: keep the popup open with a
@@ -150,57 +151,16 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="schedule-start-time" className={labelClass}>
-                Start time
-              </label>
-              <select
-                id="schedule-start-time"
-                name="startTime"
-                value={slot.startTime}
-                onChange={handleTimeChange}
-                disabled={!slot.date}
-                className={fieldClass()}
-              >
-                <option value="">Select start time</option>
-                {START_TIME_OPTIONS.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={isStartSlotTaken(option.value, bookedRanges)}
-                  >
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor="schedule-end-time" className={labelClass}>
-                End time
-              </label>
-              <select
-                id="schedule-end-time"
-                name="endTime"
-                value={slot.endTime}
-                onChange={handleTimeChange}
-                disabled={!slot.date}
-                className={fieldClass()}
-              >
-                <option value="">Select end time</option>
-                {END_TIME_OPTIONS.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={isEndSlotTaken(option.value, slot.startTime, bookedRanges)}
-                  >
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <TimeSlotSelects
+            idPrefix="schedule"
+            date={slot.date}
+            weekHours={weekHours}
+            hoursFailed={hoursFailed}
+            startTime={slot.startTime}
+            endTime={slot.endTime}
+            bookedRanges={bookedRanges}
+            onChange={handleTimeChange}
+          />
 
           {error && (
             <p role="alert" className="text-sm text-red-600 bg-red-50 p-3 rounded">

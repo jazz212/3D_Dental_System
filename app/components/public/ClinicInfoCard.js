@@ -1,11 +1,6 @@
 import { MapPin, Phone, Clock } from "lucide-react";
-import {
-  CLINIC_ADDRESS,
-  CLINIC_CLOSED_DAYS,
-  CLINIC_HOURS,
-  CLINIC_PHONE,
-  CLINIC_PHONE_LINK,
-} from "@/lib/clinicContact";
+import { CLINIC_ADDRESS, CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import ClinicHoursText from "./ClinicHoursText";
 
 export default function ClinicInfoCard() {
   return (
@@ -23,9 +18,7 @@ export default function ClinicInfoCard() {
       </SidebarItem>
 
       <SidebarItem icon={<Clock className="h-4 w-4" />} label="Hours" last>
-        {CLINIC_HOURS}
-        <br />
-        {CLINIC_CLOSED_DAYS}
+        <ClinicHoursText />
       </SidebarItem>
     </div>
   );

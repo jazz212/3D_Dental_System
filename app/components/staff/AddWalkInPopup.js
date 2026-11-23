@@ -19,6 +19,9 @@ import {
   getLocalDateString,
   suggestWalkInSlot,
 } from "@/lib/appointmentTimes";
+import { slotOptionsForDate } from "@/lib/clinicHours";
+import { useClinicHours } from "@/lib/useClinicHours";
+import { phoneNumberProblem } from "@/lib/phoneNumber";
 import PatientPicker from "./PatientPicker";
 
 // For a patient standing at the desk. Unlike New appointment, the date and
@@ -34,7 +37,11 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
     notes: "",
   });
   const [bookedRanges, setBookedRanges] = useState([]);
-  const [fieldErrors, setFieldErrors] = useState({ patientName: false, service: false });
+  const [fieldErrors, setFieldErrors] = useState({
+    patientName: false,
+    contactNumber: false,
+    service: false,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
@@ -68,11 +75,28 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const hasServices = formData.services.length > 0;
   const durationMinutes = estimateDurationMinutes(formData.services);
-  const slot = hasServices ? suggestWalkInSlot(nowMinutes, durationMinutes, bookedRanges) : null;
+  // Today's slots from the clinic's opening hours (Settings).
+  const { weekHours, hoursFailed } = useClinicHours();
+  const todaySlots = weekHours ? slotOptionsForDate(weekHours, todayString, now) : null;
+  const slot =
+    hasServices && todaySlots?.isOpen
+      ? suggestWalkInSlot(todaySlots.startOptions, todaySlots.endOptions, nowMinutes, durationMinutes, bookedRanges)
+      : null;
+  // Why no time can be suggested, in the order staff need to know it.
+  const noSlotReason = hoursFailed
+    ? "The clinic's opening hours couldn't be loaded. Check your connection and reopen this form."
+    : !todaySlots
+      ? "Loading the clinic's hours..."
+      : !todaySlots.isOpen
+        ? `The clinic is closed today (${todaySlots.dayName}). Book an appointment for another day instead.`
+        : todaySlots.startOptions.every((startSlot) => startSlot.isPast)
+          ? "The clinic has closed for today. Book an appointment for another day instead."
+          : "No free slot is left today for this visit. Book an appointment instead.";
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    setFieldErrors((prev) => ({ ...prev, [name]: false }));
     setError(null);
     setSuccess(false);
   };
@@ -112,15 +136,18 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
     e.preventDefault();
     setError(null);
 
+    const phoneProblem = phoneNumberProblem(formData.contactNumber);
     const nextErrors = {
       patientName: !formData.patientName.trim(),
+      contactNumber: Boolean(phoneProblem),
       service: formData.services.length === 0,
     };
     setFieldErrors(nextErrors);
+    if (phoneProblem) setError(phoneProblem);
     if (Object.values(nextErrors).some(Boolean)) return;
 
     if (!slot) {
-      setError("No free slot is left today for this visit. Book an appointment instead.");
+      setError(noSlotReason);
       return;
     }
 
@@ -179,7 +206,7 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
                 placeholder="+63 9XX XXX XXXX"
                 value={formData.contactNumber}
                 onChange={handleChange}
-                className={fieldClass(false)}
+                className={fieldClass(fieldErrors.contactNumber)}
               />
             </div>
           </div>
@@ -224,7 +251,7 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
               ? "Pick the services to see when the visit fits today."
               : slot
                 ? `Today · ${formatTime(slot.startTime)} – ${formatTime(slot.endTime)} (about ${durationMinutes} minutes)`
-                : "No free slot is left today for this visit."}
+                : noSlotReason}
           </p>
 
           <div className="flex flex-col gap-1">

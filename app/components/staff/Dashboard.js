@@ -21,6 +21,7 @@ import {
   fetchUpcomingVisits,
   deleteAppointment,
   changeAppointmentStatus,
+  databaseRuleMessage,
   STATUS_ACTION_FROM,
   STATUS_ALREADY_CHANGED_CODE,
   VISIT_TYPE_LABELS,
@@ -31,7 +32,7 @@ import {
   fetchPendingRequests,
   translateRequestError,
 } from "@/lib/appointmentRequests";
-import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
+import { formatTime, getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
 import { isPatientArchived } from "@/lib/patients";
 import AddAppointmentPopup from "./AddAppointmentPopup";
 import AddWalkInPopup from "./AddWalkInPopup";
@@ -331,7 +332,11 @@ export default function Dashboard() {
         );
         refreshAppointments();
       } else {
-        setStatusActionError("Status wasn't changed. Check your connection and try again.");
+        // A database rule (for example No Show before the start time) says
+        // why; anything else is a connection problem.
+        setStatusActionError(
+          databaseRuleMessage(err) || "Status wasn't changed. Check your connection and try again.",
+        );
       }
     } finally {
       setStatusChangingId(null);
@@ -774,8 +779,10 @@ export default function Dashboard() {
                 onClick={() => runMenuAction(() => handleChangeStatus(actionMenu.appointment, "completed"))}
               />
             )}
+          {/* No Show only once the start time has passed: before that the
+              patient simply hasn't arrived yet. */}
           {STATUS_ACTION_FROM.no_show.includes(actionMenu.appointment.status) &&
-            actionMenu.appointment.appointment_date <= todayString && (
+            hasVisitStarted(actionMenu.appointment, todayString) && (
               <MenuItem
                 icon={<UserX className="w-4 h-4" />}
                 label="Mark No Show"
@@ -876,6 +883,17 @@ function formatTableDate(dateString, todayString) {
     day: "numeric",
     year: sameYear ? undefined : "numeric",
   });
+}
+
+// True once the visit's start time has passed (local clock, which is the
+// clinic's). The database checks the same rule for No Show.
+function hasVisitStarted(appointment, todayString) {
+  if (appointment.appointment_date !== todayString) {
+    return appointment.appointment_date < todayString;
+  }
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  return timeToMinutes(appointment.start_time) <= nowMinutes;
 }
 
 // The intake form for a visit that has no patient yet (see AddPatient's

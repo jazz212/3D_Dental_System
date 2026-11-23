@@ -14,14 +14,15 @@ import {
   SERVICE_OPTIONS,
 } from "@/lib/appointments";
 import {
-  START_TIME_OPTIONS,
-  END_TIME_OPTIONS,
   getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
   toSlotValue,
 } from "@/lib/appointmentTimes";
+import { useClinicHours } from "@/lib/useClinicHours";
+import { phoneNumberProblem } from "@/lib/phoneNumber";
 import PatientPicker from "./PatientPicker";
+import TimeSlotSelects from "./TimeSlotSelects";
 
 export default function EditAppointment({ onClose, onSave, appointment }) {
   // Past dates are greyed out, except that an appointment already in the past
@@ -52,6 +53,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
   // picked date are ignored instead of reset inside the effect.
   const [booked, setBooked] = useState({ date: "", ranges: [] });
   const bookedRanges = booked.date === formData.date ? booked.ranges : [];
+  const { weekHours, hoursFailed } = useClinicHours();
 
   useEffect(() => {
     if (!formData.date) return;
@@ -84,7 +86,13 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    // Times picked for one day may not exist on another (different hours,
+    // or a closed day), so moving the visit to a new date clears them.
+    if (name === "date" && value !== formData.date) {
+      setFormData((prev) => ({ ...prev, date: value, startTime: "", endTime: "" }));
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
     setFieldErrors((prev) => ({ ...prev, [name]: false }));
     setError(null);
     setSuccess(false);
@@ -143,6 +151,12 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
     let isValid = true;
     if (!formData.patientName.trim()) {
       setFieldErrors((prev) => ({ ...prev, patientName: true }));
+      isValid = false;
+    }
+    const phoneProblem = phoneNumberProblem(formData.contactNumber);
+    if (phoneProblem) {
+      setFieldErrors((prev) => ({ ...prev, contactNumber: true }));
+      setError(phoneProblem);
       isValid = false;
     }
     if (!formData.date) {
@@ -259,54 +273,18 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="edit-start-time" className={labelClass}>
-                Start time
-              </label>
-              <select
-                id="edit-start-time"
-                name="startTime"
-                value={formData.startTime}
-                onChange={handleChange}
-                className={fieldClass(fieldErrors.startTime)}
-              >
-                <option value="">Select start time</option>
-                {START_TIME_OPTIONS.map((slot) => (
-                  <option
-                    key={slot.value}
-                    value={slot.value}
-                    disabled={isStartSlotTaken(slot.value, bookedRanges)}
-                  >
-                    {slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="edit-end-time" className={labelClass}>
-                End time
-              </label>
-              <select
-                id="edit-end-time"
-                name="endTime"
-                value={formData.endTime}
-                onChange={handleChange}
-                className={fieldClass(fieldErrors.endTime)}
-              >
-                <option value="">Select end time</option>
-                {END_TIME_OPTIONS.map((slot) => (
-                  <option
-                    key={slot.value}
-                    value={slot.value}
-                    disabled={isEndSlotTaken(slot.value, formData.startTime, bookedRanges)}
-                  >
-                    {slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <TimeSlotSelects
+            idPrefix="edit"
+            date={formData.date}
+            weekHours={weekHours}
+            hoursFailed={hoursFailed}
+            startTime={formData.startTime}
+            endTime={formData.endTime}
+            bookedRanges={bookedRanges}
+            onChange={handleChange}
+            startError={fieldErrors.startTime}
+            endError={fieldErrors.endTime}
+          />
 
           {/* Services — tick all that apply */}
           <div className="flex flex-col gap-1.5">

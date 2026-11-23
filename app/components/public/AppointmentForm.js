@@ -5,13 +5,10 @@ import { ArrowRight, Calendar, ChevronDown, Clock, ClipboardList, User } from "l
 import { primaryButtonClass } from "./publicStyles";
 import { submitAppointmentRequest } from "@/lib/appointmentRequests";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
-import { getLocalDateString } from "@/lib/appointmentTimes";
-import {
-  CLINIC_OPEN_DAYS_TEXT,
-  CLINIC_OPEN_WEEKDAYS,
-  CLINIC_PHONE,
-  CLINIC_PHONE_LINK,
-} from "@/lib/clinicContact";
+import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
+import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import { describeOpenDays, hoursForDate } from "@/lib/clinicHours";
+import { useClinicHours } from "@/lib/useClinicHours";
 
 // Postgres's code for a RAISE EXCEPTION without its own code: the friendly
 // field checks inside submit_appointment_request.
@@ -28,11 +25,18 @@ const TREATMENT_OPTIONS = [
   "Other / Not Sure",
 ];
 
+// label is also the value saved; the database accepts exactly these three.
+// endTime lets today's windows that are already over be greyed out.
 const TIME_WINDOWS = [
-  "Morning (9:00 AM - 11:00 AM)",
-  "Midday (11:00 AM - 2:00 PM)",
-  "Afternoon (2:00 PM - 5:00 PM)",
+  { label: "Morning (9:00 AM - 11:00 AM)", endTime: "11:00" },
+  { label: "Midday (11:00 AM - 2:00 PM)", endTime: "14:00" },
+  { label: "Afternoon (2:00 PM - 5:00 PM)", endTime: "17:00" },
 ];
+
+function minutesNow() {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+}
 
 // Form fields in the order they appear, so a failed submit can jump to the
 // first one with a problem (on a phone it may be far above the button).
@@ -63,17 +67,26 @@ const initialForm = {
 
 // Why a preferred date can't be requested, or null when it's fine. Compared
 // with the visitor's own date, which is the clinic's (UTC+8) for patients.
-function preferredDateProblem(date) {
+// The open days and closing time come from the clinic's saved hours
+// (weekHours); while they're still loading only the past-date check runs,
+// and the database checks the rest when the request is sent.
+function preferredDateProblem(date, weekHours) {
   if (!date) return "Choose a preferred date.";
-  if (date < getLocalDateString(new Date())) return "Choose today or a later date.";
-  const [year, month, day] = date.split("-").map(Number);
-  if (!CLINIC_OPEN_WEEKDAYS.includes(new Date(year, month - 1, day).getDay())) {
-    return `The clinic is closed that day. We're open ${CLINIC_OPEN_DAYS_TEXT}.`;
+  const todayString = getLocalDateString(new Date());
+  if (date < todayString) return "Choose today or a later date.";
+  if (!weekHours) return null;
+  const hours = hoursForDate(weekHours, date);
+  if (!hours.isOpen) {
+    return `The clinic is closed on ${hours.dayName}s. We're open ${describeOpenDays(weekHours)}.`;
+  }
+  if (date === todayString && minutesNow() >= timeToMinutes(hours.closeTime)) {
+    return "The clinic has closed for today. Choose another date.";
   }
   return null;
 }
 
 export default function AppointmentForm() {
+  const { weekHours } = useClinicHours();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle"); // idle | submitting | success | error
@@ -107,7 +120,7 @@ export default function AppointmentForm() {
     else if (isFutureDate(form.dateOfBirth)) next.dateOfBirth = "Date of birth can't be in the future.";
     // Same 0-120 range the database accepts.
     else if (ageInYears(form.dateOfBirth) > 120) next.dateOfBirth = "Check the date of birth.";
-    const dateProblem = preferredDateProblem(form.preferredDate);
+    const dateProblem = preferredDateProblem(form.preferredDate, weekHours);
     if (dateProblem) next.preferredDate = dateProblem;
     if (form.reasons.length === 0) next.reasons = "Select at least one reason for visit.";
     if (!form.consent) next.consent = "Please agree so we can process your request.";
@@ -248,7 +261,7 @@ export default function AppointmentForm() {
                 update("preferredDate", e.target.value);
                 // Said right away: a phone's date picker can't grey out
                 // the days the clinic is closed.
-                const problem = e.target.value && preferredDateProblem(e.target.value);
+                const problem = e.target.value && preferredDateProblem(e.target.value, weekHours);
                 if (problem) setErrors((prev) => ({ ...prev, preferredDate: problem }));
               }}
               aria-invalid={!!errors.preferredDate}
@@ -257,7 +270,7 @@ export default function AppointmentForm() {
             />
           </div>
           <p id="booking-preferred-date-hint" className="mt-1.5 text-sm text-[#5B5F55]">
-            Open {CLINIC_OPEN_DAYS_TEXT}.
+            {weekHours ? `Open ${describeOpenDays(weekHours)}.` : "Loading the clinic's open days..."}
           </p>
         </Field>
         <Field label="Preferred time" htmlFor="booking-preferred-time">
@@ -270,9 +283,18 @@ export default function AppointmentForm() {
               className={inputClass(false) + " appearance-none pl-9 pr-9"}
             >
               <option value="">Select a time window</option>
-              {TIME_WINDOWS.map((w) => (
-                <option key={w} value={w}>
-                  {w}
+              {/* On today's date, a window that has already ended can't be
+                  asked for (the database refuses it too). */}
+              {TIME_WINDOWS.map((timeWindow) => (
+                <option
+                  key={timeWindow.label}
+                  value={timeWindow.label}
+                  disabled={
+                    form.preferredDate === getLocalDateString(new Date()) &&
+                    minutesNow() >= timeToMinutes(timeWindow.endTime)
+                  }
+                >
+                  {timeWindow.label}
                 </option>
               ))}
             </select>

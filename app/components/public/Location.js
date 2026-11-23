@@ -2,17 +2,18 @@ import { ArrowRight, MapPin, Phone, Clock } from "lucide-react";
 import {
   CLINIC_ADDRESS,
   CLINIC_DIRECTIONS_URL,
-  CLINIC_HOURS,
   CLINIC_PHONE,
   CLINIC_PHONE_LINK,
 } from "@/lib/clinicContact";
+import ClinicHoursText from "./ClinicHoursText";
 import { primaryButtonClass } from "./publicStyles";
 
 // href makes a detail tappable: the number dials, the address opens the map.
 const locationDetails = [
   { icon: MapPin, label: "Address", value: CLINIC_ADDRESS, href: CLINIC_DIRECTIONS_URL },
   { icon: Phone, label: "Phone", value: CLINIC_PHONE, href: CLINIC_PHONE_LINK },
-  { icon: Clock, label: "Clinic Hours", value: CLINIC_HOURS },
+  // Read from Settings, the same hours bookings follow.
+  { icon: Clock, label: "Clinic Hours", value: <ClinicHoursText showClosedDays={false} /> },
 ];
 
 export default function Location() {

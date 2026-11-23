@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Phone, Mail, Clock } from "lucide-react";
-import { CLINIC_HOURS, CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import ClinicHoursText from "./ClinicHoursText";
 import { outlineButtonClass, primaryButtonClass } from "./publicStyles";
 
 const contactDetails = [
   { icon: Phone, label: "Phone", value: CLINIC_PHONE, href: CLINIC_PHONE_LINK },
   { icon: Mail, label: "Email", value: "support@toothpeak.com" },
-  { icon: Clock, label: "Clinic Hours", value: CLINIC_HOURS },
+  // Read from Settings, the same hours bookings follow.
+  { icon: Clock, label: "Clinic Hours", value: <ClinicHoursText showClosedDays={false} /> },
 ];
 
 export default function ContactSupport() {

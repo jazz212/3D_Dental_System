@@ -2,12 +2,11 @@ import Image from "next/image";
 import { BadgeCheck, MapPin, Phone, Clock, ArrowRight } from "lucide-react";
 import {
   CLINIC_ADDRESS,
-  CLINIC_CLOSED_DAYS,
   CLINIC_DIRECTIONS_URL,
-  CLINIC_HOURS,
   CLINIC_PHONE,
   CLINIC_PHONE_LINK,
 } from "@/lib/clinicContact";
+import ClinicHoursText from "./ClinicHoursText";
 import { primaryButtonClass } from "./publicStyles";
 
 const specialists = [
@@ -138,9 +137,7 @@ export default function AboutUs() {
                 <div>
                   <p className="font-semibold">Hours</p>
                   <p className="text-sm text-gray-600">
-                    {CLINIC_HOURS}
-                    <br />
-                    {CLINIC_CLOSED_DAYS}
+                    <ClinicHoursText />
                   </p>
                 </div>
               </div>

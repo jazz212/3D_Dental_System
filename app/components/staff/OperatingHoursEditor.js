@@ -15,15 +15,17 @@ const secondaryButtonClass =
 const fadeInClass =
   "transition-opacity duration-200 ease-smooth starting:opacity-0 motion-reduce:transition-none";
 
-// Used until the dentist saves their own hours (the database starts empty).
+// Shown for a day missing from the saved hours. Same as the hours the
+// database starts with (migration 20261124130000): Tue-Sat 9:00 AM-5:00 PM,
+// closed Sunday and Monday. A missing day counts as closed for bookings.
 const DEFAULT_HOURS = [
-  { day: "Monday", isOpen: true, openTime: "08:00", closeTime: "18:00" },
-  { day: "Tuesday", isOpen: true, openTime: "08:00", closeTime: "18:00" },
-  { day: "Wednesday", isOpen: true, openTime: "08:00", closeTime: "18:00" },
-  { day: "Thursday", isOpen: true, openTime: "08:00", closeTime: "18:00" },
-  { day: "Friday", isOpen: true, openTime: "08:00", closeTime: "18:00" },
-  { day: "Saturday", isOpen: false, openTime: "08:00", closeTime: "18:00" },
-  { day: "Sunday", isOpen: false, openTime: "08:00", closeTime: "18:00" },
+  { day: "Monday", isOpen: false, openTime: "09:00", closeTime: "17:00" },
+  { day: "Tuesday", isOpen: true, openTime: "09:00", closeTime: "17:00" },
+  { day: "Wednesday", isOpen: true, openTime: "09:00", closeTime: "17:00" },
+  { day: "Thursday", isOpen: true, openTime: "09:00", closeTime: "17:00" },
+  { day: "Friday", isOpen: true, openTime: "09:00", closeTime: "17:00" },
+  { day: "Saturday", isOpen: true, openTime: "09:00", closeTime: "17:00" },
+  { day: "Sunday", isOpen: false, openTime: "09:00", closeTime: "17:00" },
 ];
 
 // Date.getDay() numbers the week from Sunday (0).
