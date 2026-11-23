@@ -6,6 +6,7 @@ import {
   CLINIC_PHONE,
   CLINIC_PHONE_LINK,
 } from "@/lib/clinicContact";
+import { primaryButtonClass } from "./publicStyles";
 
 // href makes a detail tappable: the number dials, the address opens the map.
 const locationDetails = [
@@ -54,7 +55,7 @@ export default function Location() {
               href={CLINIC_DIRECTIONS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-8 inline-flex min-h-11 items-center gap-2 rounded-md bg-[#1F4A3D] px-6 py-3 font-semibold text-white transition-all duration-200 hover:bg-[#163a2f]"
+              className={primaryButtonClass + " mt-8"}
             >
               Get Directions
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

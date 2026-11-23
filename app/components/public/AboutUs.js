@@ -8,6 +8,7 @@ import {
   CLINIC_PHONE,
   CLINIC_PHONE_LINK,
 } from "@/lib/clinicContact";
+import { primaryButtonClass } from "./publicStyles";
 
 const specialists = [
   { name: "Dr. Feliza Joy C. Taroy, DMD", role: "Doctor of Dental Medicine" },
@@ -149,10 +150,10 @@ export default function AboutUs() {
               href={CLINIC_DIRECTIONS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-8 inline-flex items-center gap-2 rounded-md bg-[#1F4A3D] px-6 py-3 font-semibold text-white transition-all duration-200 hover:bg-[#163a2f] hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0"
+              className={primaryButtonClass + " mt-8"}
             >
               Get Directions
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </a>
           </div>
 

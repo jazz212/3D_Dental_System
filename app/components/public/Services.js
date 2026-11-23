@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
+import { primaryButtonClass } from "./publicStyles";
 
 const clinicalServices = [
   { title: "Oral Prophylaxis", sub: "(Cleaning)", desc: "Routine cleaning to remove plaque and tartar, essential for maintaining healthy gums and teeth." },
@@ -40,9 +41,9 @@ export default function Services() {
         <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
           Comprehensive dental care tailored to your needs. From routine cleanings to advanced diagnostic imaging, our team is dedicated to your oral health and comfort.
         </p>
-        <Link href="/appointments" className="mt-8 inline-flex min-h-11 items-center gap-2 rounded-md bg-[#1F4A3D] px-6 py-3 font-semibold text-white transition-all duration-200 hover:bg-[#163a2f] hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0">
+        <Link href="/appointments" className={primaryButtonClass + " mt-8"}>
           Book an Appointment
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </section>
 
@@ -129,6 +130,14 @@ function ServiceCard({ title, sub, desc, isOpen, onToggle }) {
           <span className="block text-lg font-bold text-[#1F4A3D]">{title}</span>
           {sub && <span className="mt-1 block text-sm text-gray-600">{sub}</span>}
         </span>
+        {/* Without it a closed card looks like a plain label, and nobody
+            knows it opens. It turns over like the staff "Show …" toggles. */}
+        <ChevronDown
+          aria-hidden="true"
+          className={`mt-1 h-5 w-5 shrink-0 text-[#1F4A3D] transition-transform duration-200 ease-smooth motion-reduce:transition-none ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
       </span>
       {/* Hidden from screen readers while collapsed, like it is on screen. */}
       <span

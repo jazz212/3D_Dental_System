@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
+import { primaryButtonClass } from "./publicStyles";
 
 const navLinks = [
   { label: "Home", href: "/" },
@@ -122,7 +123,7 @@ function PhoneMenu({ pathname, onNavigate }) {
       <Link
         href="/appointments"
         onClick={onNavigate}
-        className="mt-3 flex min-h-12 items-center justify-center rounded-md bg-[#1F4A3D] px-6 text-base font-semibold text-white hover:bg-[#163a2f]"
+        className={primaryButtonClass + " mt-3 w-full"}
       >
         Book Appointment
       </Link>

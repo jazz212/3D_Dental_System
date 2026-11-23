@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Calendar, ChevronDown, Clock, ClipboardList } from "lucide-react";
+import { ArrowRight, Calendar, ChevronDown, Clock, ClipboardList, User } from "lucide-react";
+import { primaryButtonClass } from "./publicStyles";
 import { submitAppointmentRequest } from "@/lib/appointmentRequests";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString } from "@/lib/appointmentTimes";
@@ -169,7 +169,7 @@ export default function AppointmentForm() {
       noValidate
       className="rounded-2xl border border-[#E4E6E0] bg-white p-5 shadow-sm sm:p-8"
     >
-      <SectionHeading icon={<Calendar className="h-5 w-5" />} title="Patient Information" />
+      <SectionHeading icon={<User className="h-5 w-5" />} title="Patient Information" />
 
       <div className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
         <Field label="Full name" htmlFor="booking-full-name" required error={errors.fullName}>
@@ -306,7 +306,7 @@ export default function AppointmentForm() {
                 type="checkbox"
                 checked={form.reasons.includes(t)}
                 onChange={() => toggleReason(t)}
-                className="h-5 w-5 shrink-0 cursor-pointer accent-[#1F4B3F]"
+                className="h-5 w-5 shrink-0 cursor-pointer accent-[#1F4A3D]"
               />
               {t}
             </label>
@@ -360,14 +360,21 @@ export default function AppointmentForm() {
             checked={form.consent}
             onChange={(e) => update("consent", e.target.checked)}
             aria-invalid={!!errors.consent}
-            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#1F4B3F]"
+            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#1F4A3D]"
           />
           <span>
             I agree that ToothPeak Dental Clinic may use these details to arrange this visit, as
             described in the{" "}
-            <Link href="/privacy-policy" className="font-medium text-[#1F4B3F] underline underline-offset-2">
+            {/* Opens in a new tab: following it in this tab would unmount the
+                form and lose everything the patient has typed. */}
+            <a
+              href="/privacy-policy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-[#1F4A3D] underline underline-offset-2"
+            >
               Privacy Policy
-            </Link>
+            </a>
             . <span className="text-red-600">*</span>
           </span>
         </label>
@@ -390,7 +397,7 @@ export default function AppointmentForm() {
           <button
             type="button"
             onClick={handleClear}
-            className="min-h-11 rounded-md px-2 text-sm font-medium text-[#5B5F55] underline underline-offset-4 hover:text-[#1F4B3F]"
+            className="min-h-11 rounded-md px-2 text-sm font-medium text-[#5B5F55] underline underline-offset-4 hover:text-[#1F4A3D]"
           >
             Clear form
           </button>
@@ -398,14 +405,21 @@ export default function AppointmentForm() {
         <button
           type="submit"
           disabled={status === "submitting"}
-          className="min-h-12 w-full rounded-lg bg-[#1F4B3F] px-6 text-base font-semibold text-white hover:bg-[#173A31] disabled:opacity-60 sm:w-auto"
+          className={primaryButtonClass + " w-full sm:w-auto"}
         >
-          {status === "submitting" ? "Submitting…" : "Request Booking →"}
+          {status === "submitting" ? (
+            "Submitting…"
+          ) : (
+            <>
+              Request Booking
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </>
+          )}
         </button>
       </div>
 
       {status === "success" && (
-        <p role="status" className="mt-4 text-base font-medium text-[#1F4B3F]">
+        <p role="status" className="mt-4 text-base font-medium text-[#1F4A3D]">
           Request sent. We&apos;ll email you to confirm your booking.
         </p>
       )}
@@ -432,8 +446,8 @@ export default function AppointmentForm() {
 function SectionHeading({ icon, title }) {
   return (
     <div className="mb-5 flex items-center gap-2 border-b border-[#E4E6E0] pb-4">
-      <span className="text-[#1F4B3F]">{icon}</span>
-      <h2 className="text-lg font-semibold text-[#1F4B3F]">{title}</h2>
+      <span className="text-[#1F4A3D]">{icon}</span>
+      <h2 className="text-lg font-semibold text-[#1F4A3D]">{title}</h2>
     </div>
   );
 }
@@ -459,5 +473,5 @@ function Field({ label, htmlFor, required, error, children }) {
 function inputClass(hasError) {
   return `w-full rounded-lg border ${
     hasError ? "border-red-400" : "border-[#D8DAD2]"
-  } bg-white px-3.5 py-2.5 text-base text-[#33362F] placeholder-[#8A8D82] outline-none focus:border-[#1F4B3F] focus:ring-1 focus:ring-[#1F4B3F]`;
+  } bg-white px-3.5 py-2.5 text-base text-[#33362F] placeholder-[#8A8D82] outline-none focus:border-[#1F4A3D] focus:ring-1 focus:ring-[#1F4A3D]`;
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ShieldPlus, Sparkles, Scan, PenTool } from "lucide-react";
+import { outlineButtonClass, primaryButtonClass } from "./publicStyles";
 
 export default function Landing() {
   return (
@@ -17,10 +18,10 @@ export default function Landing() {
             Gentle dental care for all ages in Tagaytay City. Book online and we&apos;ll email you to confirm your visit.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:gap-4">
-            <Link href="/appointments" className="rounded-md bg-[#1F4A3D] px-6 py-3 text-center font-semibold text-white transition-all duration-200 hover:bg-[#163a2f] hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0">
+            <Link href="/appointments" className={primaryButtonClass}>
               Book Appointment
             </Link>
-            <Link href="/services" className="rounded-md border border-[#1F4A3D] px-6 py-3 text-center font-semibold text-[#1F4A3D] transition-all duration-200 hover:bg-[#1F4A3D] hover:text-white active:translate-y-0">
+            <Link href="/services" className={outlineButtonClass}>
               See Our Services
             </Link>
           </div>
@@ -38,8 +39,10 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="border-t border-gray-200 bg-[#F0F3F1] px-5 sm:px-8 py-20">
-        <div className="mx-auto max-w-7xl">
+      {/* Side padding sits inside the max-width box, as in the hero, so this
+          section's left edge lines up with the hero text and the header. */}
+      <section className="border-t border-gray-200 bg-[#F0F3F1] py-20">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <h2 className="text-3xl font-bold text-[#1F4A3D] md:text-4xl">
             Our Services
           </h2>
@@ -63,7 +66,7 @@ export default function Landing() {
                 className="block rounded-xl border border-gray-200 bg-white p-6 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F4A3D]"
               >
                 <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-gray-100">
-                  <Icon className="h-5 w-5 text-[#1F4A3D]" />
+                  <Icon className="h-5 w-5 text-[#1F4A3D]" aria-hidden="true" />
                 </div>
                 <h3 className="text-lg font-bold text-[#1F4A3D]">{title}</h3>
                 <p className="mt-2 text-sm text-gray-600">{desc}</p>
@@ -73,8 +76,8 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="px-5 sm:px-8 py-16">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 rounded-2xl bg-[#A9D5C0] p-6 sm:p-10 md:flex-row md:items-center">
+      <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-2xl bg-[#A9D5C0] p-6 sm:p-10 md:flex-row md:items-center">
           <div>
             <h2 className="text-2xl font-bold text-[#1F4A3D] md:text-3xl">
               Ready for your visit?
@@ -83,7 +86,7 @@ export default function Landing() {
               Send a request in a few minutes. We&apos;ll email you to confirm the date and time.
             </p>
           </div>
-          <Link href="/appointments" className="w-full rounded-md bg-[#1F4A3D] px-6 py-3 text-center font-semibold md:w-auto md:whitespace-nowrap text-white transition-all duration-200 hover:bg-[#163a2f] hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0">
+          <Link href="/appointments" className={primaryButtonClass + " w-full md:w-auto md:whitespace-nowrap"}>
             Book Appointment
           </Link>
         </div>
