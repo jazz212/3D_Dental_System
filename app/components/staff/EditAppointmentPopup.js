@@ -102,8 +102,9 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
     setSuccess(false);
   };
 
-  // Same linking rules as the New appointment form: typing unlinks,
-  // choosing from the list links.
+  // Typing clears the picked patient and choosing from the list picks one.
+  // Unlike the New appointment form, saving with none picked keeps the
+  // visit's current patient (lib/appointments.js updateAppointment).
   const handlePatientNameTyped = (text) => {
     setFormData((prev) => ({ ...prev, patientName: text, patientId: "" }));
     setFieldErrors((prev) => ({ ...prev, patientName: false }));
@@ -218,6 +219,11 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
                 onTypeName={handlePatientNameTyped}
                 onSelectPatient={handlePatientSelected}
                 inputClassName={fieldClass(fieldErrors.patientName)}
+                unlinkedHint={
+                  appointment?.patient_id
+                    ? "Stays on its current patient's record unless you pick someone else from the list."
+                    : undefined
+                }
               />
             </div>
             <div className="flex flex-col gap-1">

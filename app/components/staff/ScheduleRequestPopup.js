@@ -39,6 +39,11 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
   // The booking is saved but the email failed: keep the popup open with a
   // warning instead of closing, and stop it from being confirmed twice.
   const [emailFailed, setEmailFailed] = useState(false);
+  // The request matched an archived patient, who is active again. Kept open
+  // so staff see it instead of the archive changing silently.
+  const [patientReactivated, setPatientReactivated] = useState(false);
+  // Either notice means the booking is saved and only Close is left.
+  const isConfirmed = emailFailed || patientReactivated;
 
   useEffect(() => {
     if (!slot.date) return;
@@ -86,12 +91,13 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
     setSubmitting(true);
     setError(null);
     try {
-      const { emailSent } = await confirmAppointmentRequest(request, slot);
+      const { emailSent, patientReactivated } = await confirmAppointmentRequest(request, slot);
       onRequestHandled();
-      if (emailSent) {
+      if (emailSent && !patientReactivated) {
         onClose();
       } else {
-        setEmailFailed(true);
+        setEmailFailed(!emailSent);
+        setPatientReactivated(patientReactivated);
       }
     } catch (err) {
       setError(translateRequestError(err));
@@ -208,13 +214,20 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
               directly at {request.requester_email}.
             </p>
           )}
+
+          {patientReactivated && (
+            <p role="status" className="text-sm text-gray-700 bg-[#F0FDFA] p-3 rounded">
+              Confirmed. {request.requester_full_name} was an archived patient, so their
+              record is active again.
+            </p>
+          )}
         </div>
 
         <div className={dialogFooterClass}>
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            {emailFailed ? "Close" : "Cancel"}
+            {isConfirmed ? "Close" : "Cancel"}
           </button>
-          {!emailFailed && (
+          {!isConfirmed && (
             <button type="submit" disabled={submitting} className={primaryButtonClass}>
               {submitting ? "Confirming..." : "Confirm appointment"}
             </button>

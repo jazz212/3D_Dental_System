@@ -2,10 +2,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, CircleHelp, Mail } from "lucide-react";
 
-// Who staff contact for help. Change the email here when the real support
-// address is ready.
+// Who staff contact for help. Put the email here when the real support
+// address is ready. While it is null the "Need help?" section is hidden, so
+// staff are never sent to an address nobody reads.
 const SUPPORT_CONTACT = {
-  email: "support@example.com",
+  email: null,
   teamName: "ToothPeak DenTrack Development Team",
   subject: "ToothPeak DenTrack Support",
 };
@@ -150,20 +151,22 @@ export default function HelpMenu({ open, onOpenChange }) {
             </ul>
           </section>
 
-          <section className="px-4 py-3">
-            <h2 className="font-semibold text-gray-900">Need help?</h2>
-            <p className="mt-1 text-sm text-gray-600">
-              Send us the page you were on and what happened, and we&apos;ll get back to you.
-            </p>
-            <a
-              href={supportMailto}
-              className="mt-3 inline-flex items-center gap-2 min-h-11 text-sm font-medium text-[#00685F] underline underline-offset-4"
-            >
-              <Mail className="w-4 h-4" aria-hidden="true" />
-              {SUPPORT_CONTACT.email}
-            </a>
-            <p className="text-xs text-gray-500">{SUPPORT_CONTACT.teamName}</p>
-          </section>
+          {SUPPORT_CONTACT.email && (
+            <section className="px-4 py-3">
+              <h2 className="font-semibold text-gray-900">Need help?</h2>
+              <p className="mt-1 text-sm text-gray-600">
+                Send us the page you were on and what happened, and we&apos;ll get back to you.
+              </p>
+              <a
+                href={supportMailto}
+                className="mt-3 inline-flex items-center gap-2 min-h-11 text-sm font-medium text-[#00685F] underline underline-offset-4"
+              >
+                <Mail className="w-4 h-4" aria-hidden="true" />
+                {SUPPORT_CONTACT.email}
+              </a>
+              <p className="text-xs text-gray-500">{SUPPORT_CONTACT.teamName}</p>
+            </section>
+          )}
         </div>
       )}
     </div>

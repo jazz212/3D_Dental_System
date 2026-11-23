@@ -10,7 +10,9 @@ import {
   CircleCheck,
   Ellipsis,
   Footprints,
+  UserPlus,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import CalendarView from "./CalendarView";
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
@@ -30,6 +32,7 @@ import {
   translateRequestError,
 } from "@/lib/appointmentRequests";
 import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
+import { isPatientArchived } from "@/lib/patients";
 import AddAppointmentPopup from "./AddAppointmentPopup";
 import AddWalkInPopup from "./AddWalkInPopup";
 import PendingRequests from "./PendingRequests";
@@ -86,6 +89,7 @@ const ACTION_MENU_HEIGHT = 190;
 const ACTION_MENU_MIN_LEFT = 208 + 8;
 
 export default function Dashboard() {
+  const router = useRouter();
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -133,8 +137,8 @@ export default function Dashboard() {
   // is open. Marking a visit done and writing down what was done are one
   // step for the dentist, so the form opens by itself.
   const [completedVisit, setCompletedVisit] = useState(null);
-  // Shown instead of the form when the completed visit has no patient record
-  // (bookings saved before every visit was linked to a patient).
+  // Shown instead of the form when the treatment can't be recorded here
+  // (the patient is archived, or the check failed).
   const [completedNotice, setCompletedNotice] = useState(null);
   // Cancelled and no-show bookings still show in upcomingVisits, but those
   // patients aren't coming.
@@ -275,6 +279,34 @@ export default function Dashboard() {
     }
   };
 
+  // After Mark Completed: open the treatment form for that visit. A visit
+  // with no patient yet goes to the intake form first, because patient
+  // records are only made there; intake then links the visit and opens the
+  // treatment form itself. An archived patient's treatment records are
+  // read-only, so they get a notice instead. Never throws: the status is
+  // already saved, so a failed check must not be reported as "status wasn't
+  // changed".
+  const openTreatmentFormForCompletedVisit = async (appointment) => {
+    if (!appointment.patient_id) {
+      router.push(registerPatientHref(appointment));
+      return;
+    }
+    try {
+      if (await isPatientArchived(appointment.patient_id)) {
+        setCompletedNotice(
+          `${appointment.patient_name}'s visit is marked completed. Their record is archived, so treatment can't be recorded until it is restored in Patient Records.`,
+        );
+        return;
+      }
+      setCompletedVisit(appointment);
+    } catch {
+      // Already logged in lib.
+      setCompletedNotice(
+        `${appointment.patient_name}'s visit is marked completed, but the treatment form couldn't be opened. Add the treatment from their patient record.`,
+      );
+    }
+  };
+
   const handleChangeStatus = async (appointment, newStatus) => {
     if (
       newStatus === "cancelled" &&
@@ -290,13 +322,7 @@ export default function Dashboard() {
       await changeAppointmentStatus(appointment.id, newStatus);
       refreshAppointments();
       if (newStatus === "completed") {
-        if (appointment.patient_id) {
-          setCompletedVisit(appointment);
-        } else {
-          setCompletedNotice(
-            `${appointment.patient_name}'s visit is marked completed, but it isn't linked to a patient record, so the treatment can't be recorded here. Open their patient record to add it.`,
-          );
-        }
+        await openTreatmentFormForCompletedVisit(appointment);
       }
     } catch (err) {
       if (err?.code === STATUS_ALREADY_CHANGED_CODE) {
@@ -542,7 +568,7 @@ export default function Dashboard() {
         </div>
 
         <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <CalendarView />
+          <CalendarView refreshKey={refreshKey} onAppointmentClick={handleViewAppointment} />
         </div>
       </div>
 
@@ -756,6 +782,15 @@ export default function Dashboard() {
                 onClick={() => runMenuAction(() => handleChangeStatus(actionMenu.appointment, "no_show"))}
               />
             )}
+          {/* A completed visit whose intake was left unfinished has no other
+              way back to the intake form. */}
+          {actionMenu.appointment.status === "completed" && !actionMenu.appointment.patient_id && (
+            <MenuItem
+              icon={<UserPlus className="w-4 h-4" />}
+              label="Register patient"
+              onClick={() => runMenuAction(() => router.push(registerPatientHref(actionMenu.appointment)))}
+            />
+          )}
           {STATUS_ACTION_FROM.cancelled.includes(actionMenu.appointment.status) && (
             <MenuItem
               icon={<CalendarX className="w-4 h-4" />}
@@ -841,6 +876,12 @@ function formatTableDate(dateString, todayString) {
     day: "numeric",
     year: sameYear ? undefined : "numeric",
   });
+}
+
+// The intake form for a visit that has no patient yet (see AddPatient's
+// visitId). Shared by Mark Completed and the "Register patient" menu item.
+function registerPatientHref(appointment) {
+  return `/dashboard/add-patient?visit=${appointment.id}`;
 }
 
 function MenuItem({ icon, label, onClick, danger = false }) {

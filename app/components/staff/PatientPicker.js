@@ -9,8 +9,8 @@ const SEARCH_DELAY_MS = 250;
 // The patient name box in the booking forms. Typing searches registered
 // patients; choosing one links the booking to them (so it shows on their
 // patient page). Staff can still just type a name for someone who isn't
-// registered yet; a basic patient record is then created when the visit is
-// saved (lib/appointments.js), so every visit belongs to a patient.
+// registered yet; the visit is then saved without a patient, and the
+// patient record is made at intake when the visit is marked completed.
 export default function PatientPicker({
   id,
   patientName,
@@ -18,6 +18,9 @@ export default function PatientPicker({
   onTypeName,
   onSelectPatient,
   inputClassName,
+  // What the line under the box says while no patient is picked. Edit
+  // passes its own, because there a visit keeps its current patient.
+  unlinkedHint = "Not linked: pick a registered patient from the list, or they're registered at intake.",
 }) {
   const [results, setResults] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -174,7 +177,7 @@ export default function PatientPicker({
             Linked to a registered patient
           </span>
         ) : (
-          "Not linked: pick from the list to add it to their record."
+          unlinkedHint
         )}
       </p>
     </div>

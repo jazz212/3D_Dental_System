@@ -427,7 +427,7 @@ function MedicalStatus({ patient, medicalHistory, consent, consentState }) {
     // so it stays short enough to leave the timeline on the first screen.
     <Panel title="Medical Status">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <AllergyNotice patient={patient} medicalHistory={medicalHistory} />
+        <AllergyNotice medicalHistory={medicalHistory} />
         {rows.length > 0 && <DetailGrid rows={rows} />}
       </div>
       <ConsentLine consent={consent} loadState={consentState} />
@@ -551,7 +551,7 @@ function describeSmoking(medicalHistory) {
   return sticks ? `Yes, ${sticks} sticks a day` : "Yes";
 }
 
-function AllergyNotice({ patient, medicalHistory }) {
+function AllergyNotice({ medicalHistory }) {
   if (!medicalHistory) {
     return (
       <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
@@ -561,18 +561,6 @@ function AllergyNotice({ patient, medicalHistory }) {
             <span className="font-semibold">No medical history on file.</span> Ask
             about allergies and medication before treatment.
           </p>
-          {/* Patients booked online or by name at the desk start with a basic
-              record; the intake form fills in the rest without a duplicate.
-              Archived patients are restored first, like booking. */}
-          {!patient.archived_at && (
-            <Link
-              href={`/dashboard/patient-records/${patient.id}/intake`}
-              className={`${primaryButtonClass} inline-flex w-fit items-center gap-2 hover:bg-[#004d45]`}
-            >
-              <ClipboardList className="h-4 w-4" aria-hidden="true" />
-              Complete intake
-            </Link>
-          )}
         </div>
       </div>
     );

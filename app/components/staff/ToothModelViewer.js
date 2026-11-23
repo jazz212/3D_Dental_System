@@ -395,8 +395,8 @@ function createViewer(container, toothHandlers) {
 
   // Starts loading a tooth's preset overlays (once) and repaints when they
   // arrive. They hang under the tooth mesh, so they take its position, turn
-  // and visibility. If they can't be loaded, the tooth's own triangles are
-  // coloured instead, so the finding still shows.
+  // and visibility. While they load, and if they can't be loaded, the tooth's
+  // own triangles are coloured instead, so the finding still shows.
   let isDisposed = false;
   const loadOverlays = (tooth) => {
     const { userData } = tooth;
@@ -446,8 +446,10 @@ function createViewer(container, toothHandlers) {
         overlay.visible = Boolean(mark);
         if (mark) overlay.material = overlayMaterial(mark.color);
       });
+      // Until the overlays are ready (still downloading, or failed), colour the
+      // tooth's own triangles so a finding shows the moment it is placed.
       const faceMarks =
-        overlayState === "failed"
+        overlayState !== "ready"
           ? marks.map(({ presetName, color }) => ({ faces: presetFaces[presetName] ?? [], color: colorFor(color) }))
           : [];
       paintTooth(tooth, isMarkable ? hintColor : colorFor(ENAMEL_COLOR), faceMarks);
