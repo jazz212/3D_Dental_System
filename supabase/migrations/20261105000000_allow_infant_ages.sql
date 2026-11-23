@@ -112,3 +112,15 @@ end;
 $function$;
 
 commit;
+
+-- Undo (run by hand if this migration has to be rolled back). Fails if any
+-- row already holds age 0; fix those rows first.
+-- alter table public.patients drop constraint if exists patients_age_check;
+-- alter table public.patients add constraint patients_age_check
+--   check (age is null or (age > 0 and age <= 120));
+-- alter table public.appointments drop constraint if exists appointments_requester_age_check;
+-- alter table public.appointments add constraint appointments_requester_age_check
+--   check (requester_age is null or (requester_age > 0 and requester_age <= 120));
+-- Then re-run this file's submit_appointment_request with the two changes
+-- reversed: the age check back to "p_age < 1 or p_age > 120" (message
+-- 'Age must be between 1 and 120') and the date-of-birth check removed.

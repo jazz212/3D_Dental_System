@@ -1,10 +1,10 @@
 -- Four tables created early in the project with only (id, created_at), never
 -- given columns, rows, policies or code on any branch. Dropped so the schema
 -- shows only what the system actually uses. All four had 0 rows.
-drop table public.dental_charts;
-drop table public.intake_fields;
-drop table public.patient_intake_values;
-drop table public.services;
+drop table if exists public.dental_charts;
+drop table if exists public.intake_fields;
+drop table if exists public.patient_intake_values;
+drop table if exists public.services;
 
 -- Undo (run by hand if this migration has to be rolled back). Recreates the
 -- empty stubs as they were: bigint identity id, created_at, RLS on with no policies.

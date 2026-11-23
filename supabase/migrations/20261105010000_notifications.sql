@@ -254,3 +254,15 @@ $publication$;
 notify pgrst, 'reload schema';
 
 commit;
+
+-- Undo (run by hand if this migration has to be rolled back). Deletes every
+-- notification; nothing else depends on the table.
+-- alter publication supabase_realtime drop table public.notifications;
+-- drop trigger if exists trg_notify_appointment_insert on public.appointments;
+-- drop trigger if exists trg_notify_appointment_cancelled on public.appointments;
+-- drop trigger if exists trg_notify_booking_cancelled on public.appointment_details;
+-- drop function if exists public.notify_appointment_change();
+-- drop function if exists public.notify_booking_cancelled();
+-- drop function if exists public.refresh_notifications(date);
+-- drop table if exists public.notifications;
+-- notify pgrst, 'reload schema';
