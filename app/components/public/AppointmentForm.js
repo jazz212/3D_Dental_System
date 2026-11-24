@@ -7,6 +7,7 @@ import { submitAppointmentRequest } from "@/lib/appointmentRequests";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
 import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import { mobileNumberProblem } from "@/lib/phoneNumber";
 import { describeOpenDays, hoursForDate } from "@/lib/clinicHours";
 import { useClinicHours } from "@/lib/useClinicHours";
 
@@ -40,11 +41,12 @@ function minutesNow() {
 
 // Form fields in the order they appear, so a failed submit can jump to the
 // first one with a problem (on a phone it may be far above the button).
-const FIELD_ORDER = ["fullName", "email", "dateOfBirth", "preferredDate", "reasons", "consent"];
+const FIELD_ORDER = ["fullName", "contactNumber", "email", "dateOfBirth", "preferredDate", "reasons", "consent"];
 
 // The element to focus for each field; reasons focuses its first checkbox.
 const FOCUS_TARGET_ID = {
   fullName: "booking-full-name",
+  contactNumber: "booking-contact-number",
   email: "booking-email",
   dateOfBirth: "booking-date-of-birth",
   preferredDate: "booking-preferred-date",
@@ -54,6 +56,7 @@ const FOCUS_TARGET_ID = {
 
 const initialForm = {
   fullName: "",
+  contactNumber: "",
   email: "",
   dateOfBirth: "",
   preferredDate: "",
@@ -113,6 +116,8 @@ export default function AppointmentForm() {
   function validate() {
     const next = {};
     if (!form.fullName.trim()) next.fullName = "Enter the patient's full name.";
+    const mobileProblem = mobileNumberProblem(form.contactNumber);
+    if (mobileProblem) next.contactNumber = mobileProblem;
     if (!form.email.trim()) next.email = "Enter an email address.";
     else if (!/^\S+@\S+\.\S+$/.test(form.email)) next.email = "Enter a valid email address.";
     if (!form.dateOfBirth) next.dateOfBirth = "Enter the patient's date of birth.";
@@ -184,7 +189,7 @@ export default function AppointmentForm() {
     >
       <SectionHeading icon={<User className="h-5 w-5" />} title="Patient Information" />
 
-      <div className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+      <div className="mb-6">
         <Field label="Full name" htmlFor="booking-full-name" required error={errors.fullName}>
           <input
             id="booking-full-name"
@@ -196,6 +201,24 @@ export default function AppointmentForm() {
             onChange={(e) => update("fullName", e.target.value)}
             aria-invalid={!!errors.fullName}
             className={inputClass(!!errors.fullName)}
+          />
+        </Field>
+      </div>
+
+      {/* The two ways the clinic reaches the patient, side by side. */}
+      <div className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+        <Field label="Mobile number" htmlFor="booking-contact-number" required error={errors.contactNumber}>
+          <input
+            id="booking-contact-number"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="0917 123 4567"
+            maxLength={20}
+            value={form.contactNumber}
+            onChange={(e) => update("contactNumber", e.target.value)}
+            aria-invalid={!!errors.contactNumber}
+            className={inputClass(!!errors.contactNumber)}
           />
         </Field>
         <Field label="Email address" htmlFor="booking-email" required error={errors.email}>
@@ -231,8 +254,19 @@ export default function AppointmentForm() {
             id="booking-date-of-birth"
             type="date"
             autoComplete="bday"
+            // No future dates: the picker greys them out. Set when it opens,
+            // in the browser, for the same UTC reason as the preferred date.
+            onFocus={(e) => {
+              e.target.max = getLocalDateString(new Date());
+            }}
             value={form.dateOfBirth}
-            onChange={(e) => update("dateOfBirth", e.target.value)}
+            onChange={(e) => {
+              update("dateOfBirth", e.target.value);
+              // A date can still be typed in by hand, so say so right away.
+              if (isFutureDate(e.target.value)) {
+                setErrors((prev) => ({ ...prev, dateOfBirth: "Date of birth can't be in the future." }));
+              }
+            }}
             aria-invalid={!!errors.dateOfBirth}
             className={inputClass(!!errors.dateOfBirth)}
           />
