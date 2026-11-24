@@ -16,6 +16,7 @@ export default function AppointmentDetailsPopup({ onClose, appointment }) {
   const details = [
     { label: "Patient name", value: appointment.patient_name || "N/A" },
     { label: "Contact number", value: <PhoneLink number={appointment.contact_number} fallback="N/A" /> },
+    { label: "Email", value: appointment.email || "N/A" },
     { label: "Date", value: formatDate(appointment.appointment_date) },
     {
       label: "Time",

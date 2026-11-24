@@ -789,9 +789,7 @@ export default function Dashboard() {
                 onClick={() => runMenuAction(() => handleChangeStatus(actionMenu.appointment, "no_show"))}
               />
             )}
-          {/* A completed visit whose intake was left unfinished has no other
-              way back to the intake form. */}
-          {actionMenu.appointment.status === "completed" && !actionMenu.appointment.patient_id && (
+          {canRegisterPatient(actionMenu.appointment, todayString) && (
             <MenuItem
               icon={<UserPlus className="w-4 h-4" />}
               label="Register patient"
@@ -894,6 +892,18 @@ function hasVisitStarted(appointment, todayString) {
   const now = new Date();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   return timeToMinutes(appointment.start_time) <= nowMinutes;
+}
+
+// "Register patient" opens the patient form, filled in with what was typed at
+// booking, for a visit that has no patient record yet. Offered from the day
+// of a confirmed visit, so staff can hand the device to the patient when
+// they arrive, and after a completed visit whose intake was left unfinished
+// (which has no other way back to the form). Not before the visit's day: a
+// booking that is cancelled or missed must not leave a patient record behind.
+function canRegisterPatient(appointment, todayString) {
+  if (appointment.patient_id) return false;
+  if (appointment.status === "completed") return true;
+  return appointment.status === "confirmed" && appointment.appointment_date === todayString;
 }
 
 // The intake form for a visit that has no patient yet (see AddPatient's

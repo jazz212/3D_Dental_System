@@ -17,7 +17,8 @@ const GUIDE_TOPICS = [
   {
     title: "How to add a new patient",
     steps: [
-      "Click Add Patient in the menu on the left, or Add New Patient on the Overview page.",
+      "If the patient has a visit today, find it under All Appointments, click the … button, then Register patient. The form starts with the details typed at booking, so you can hand the device to the patient.",
+      "Otherwise, click Add Patient in the menu on the left, or Add New Patient on the Overview page.",
       "Fill in Basic Information, Chief Complaint, Medical History and Dental History, then click Submit.",
       "When the dentist is ready, click Begin Vital Signs & Intraoral Examination, fill it in and click Save.",
       "Go through Diagnostic Tests, then Patient Consent, where the patient signs.",

@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { fetchBookedRanges } from "@/lib/appointments";
 import { formatStoredAge } from "@/lib/age";
+import PhoneLink from "./PhoneLink";
 import Dialog, { dialogBodyClass, dialogFooterClass } from "./Dialog";
 import {
   fieldClass,
@@ -123,6 +124,12 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
                 ? ` · ${formatStoredAge(request.requester_date_of_birth, request.requester_age)}`
                 : ""}
             </p>
+            {request.requester_contact_number && (
+              <p>
+                <span className="font-medium text-gray-900">Mobile:</span>{" "}
+                <PhoneLink number={request.requester_contact_number} />
+              </p>
+            )}
             <p>
               <span className="font-medium text-gray-900">Reason:</span> {request.reason}
             </p>
@@ -171,7 +178,8 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
           {emailFailed && (
             <p role="alert" className="text-sm text-amber-800 bg-amber-50 p-3 rounded">
               Confirmed, but the email couldn&apos;t be sent — contact the patient
-              directly at {request.requester_email}.
+              directly at {request.requester_email}
+              {request.requester_contact_number ? ` or ${request.requester_contact_number}` : ""}.
             </p>
           )}
 

@@ -20,6 +20,7 @@ import {
 } from "@/lib/appointmentTimes";
 import { useClinicHours } from "@/lib/useClinicHours";
 import { phoneNumberProblem } from "@/lib/phoneNumber";
+import { emailProblem } from "@/lib/emailAddress";
 import PatientPicker from "./PatientPicker";
 import TimeSlotSelects from "./TimeSlotSelects";
 
@@ -33,6 +34,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     patientId: initialPatient?.id || "",
     patientName: initialPatient?.full_name || "",
     contactNumber: initialPatient?.contact_number || "",
+    email: "",
     date: "",
     startTime: "",
     endTime: "",
@@ -63,6 +65,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
   const [fieldErrors, setFieldErrors] = useState({
     patientName: false,
     contactNumber: false,
+    email: false,
     date: false,
     startTime: false,
     endTime: false,
@@ -129,6 +132,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     setFieldErrors({
       patientName: false,
       contactNumber: false,
+      email: false,
       date: false,
       startTime: false,
       endTime: false,
@@ -146,6 +150,12 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     if (phoneProblem) {
       setFieldErrors((prev) => ({ ...prev, contactNumber: true }));
       setError(phoneProblem);
+      isValid = false;
+    }
+    const emailCheck = emailProblem(formData.email);
+    if (emailCheck) {
+      setFieldErrors((prev) => ({ ...prev, email: true }));
+      setError(emailCheck);
       isValid = false;
     }
     if (!formData.date) {
@@ -200,6 +210,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
         patientId: "",
         patientName: "",
         contactNumber: "",
+        email: "",
         date: "",
         startTime: "",
         endTime: "",
@@ -210,6 +221,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
       setFieldErrors({
         patientName: false,
         contactNumber: false,
+        email: false,
         date: false,
         startTime: false,
         endTime: false,
@@ -232,6 +244,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
       patientId: "",
       patientName: "",
       contactNumber: "",
+      email: "",
       date: "",
       startTime: "",
       endTime: "",
@@ -274,6 +287,24 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
                 value={formData.contactNumber}
                 onChange={handleChange}
                 className={fieldClass(fieldErrors.contactNumber)}
+              />
+            </div>
+            {/* Optional. Saved on the visit so the patient form starts with it. */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="new-email" className={labelClass}>
+                Email
+              </label>
+              <input
+                id="new-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="Optional, e.g. jane@example.com"
+                maxLength={254}
+                value={formData.email}
+                onChange={handleChange}
+                className={fieldClass(fieldErrors.email)}
               />
             </div>
           </div>

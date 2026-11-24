@@ -52,7 +52,11 @@ export default function PendingRequests({
                     </span>
                   ) : null}
                 </p>
-                <p className="text-xs text-gray-500 truncate">{request.requester_email}</p>
+                {/* Requests sent before the mobile number was asked for have none. */}
+                <p className="text-xs text-gray-500 truncate">
+                  {request.requester_email}
+                  {request.requester_contact_number ? ` · ${request.requester_contact_number}` : ""}
+                </p>
                 <p className="text-xs text-gray-500 truncate">
                   {request.reason} · prefers {request.preferred_date}
                   {request.preferred_time_window ? `, ${request.preferred_time_window}` : ""}

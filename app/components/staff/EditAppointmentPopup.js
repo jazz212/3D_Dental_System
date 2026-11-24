@@ -21,6 +21,7 @@ import {
 } from "@/lib/appointmentTimes";
 import { useClinicHours } from "@/lib/useClinicHours";
 import { phoneNumberProblem } from "@/lib/phoneNumber";
+import { emailProblem } from "@/lib/emailAddress";
 import PatientPicker from "./PatientPicker";
 import TimeSlotSelects from "./TimeSlotSelects";
 
@@ -35,6 +36,9 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
     patientId: appointment?.patient_id || "",
     patientName: appointment?.patient_name || "",
     contactNumber: appointment?.contact_number || "",
+    // Always sent back on save, so an email copied from an online request
+    // is kept unless staff change it.
+    email: appointment?.email || "",
     date: appointment?.appointment_date || "",
     startTime: toSlotValue(appointment?.start_time),
     endTime: toSlotValue(appointment?.end_time),
@@ -74,6 +78,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
   const [fieldErrors, setFieldErrors] = useState({
     patientName: false,
     contactNumber: false,
+    email: false,
     date: false,
     startTime: false,
     endTime: false,
@@ -140,6 +145,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
     setFieldErrors({
       patientName: false,
       contactNumber: false,
+      email: false,
       date: false,
       startTime: false,
       endTime: false,
@@ -157,6 +163,12 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
     if (phoneProblem) {
       setFieldErrors((prev) => ({ ...prev, contactNumber: true }));
       setError(phoneProblem);
+      isValid = false;
+    }
+    const emailCheck = emailProblem(formData.email);
+    if (emailCheck) {
+      setFieldErrors((prev) => ({ ...prev, email: true }));
+      setError(emailCheck);
       isValid = false;
     }
     if (!formData.date) {
@@ -254,6 +266,23 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
                 value={formData.contactNumber}
                 onChange={handleChange}
                 className={fieldClass(fieldErrors.contactNumber)}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="edit-email" className={labelClass}>
+                Email
+              </label>
+              <input
+                id="edit-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="Optional, e.g. jane@example.com"
+                maxLength={254}
+                value={formData.email}
+                onChange={handleChange}
+                className={fieldClass(fieldErrors.email)}
               />
             </div>
           </div>
