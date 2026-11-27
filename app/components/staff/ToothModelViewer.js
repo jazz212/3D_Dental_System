@@ -40,6 +40,13 @@ const TOOTH_FILES = {
 // can't be loaded (the edges come out stair-stepped).
 const PRESETS_URL = `/models/bodyparts3d/presets.json?v=${PRESETS_VERSION}`;
 
+// How much wider the upper arch is shown than the lower one. The dentist
+// asked for the upper arch to look slightly bigger, as in a real mouth where
+// the upper teeth close over the lower ones. Our models have it the other
+// way round (upper ~58 mm wide, lower ~62 mm), so the upper arch is scaled
+// until it is this much wider than the lower.
+const UPPER_ARCH_WIDTH_RATIO = 1.05;
+
 // A press that moves further than this (in pixels) is a drag to rotate,
 // not a click on a tooth.
 const CLICK_MOVE_LIMIT = 5;
@@ -210,7 +217,9 @@ async function loadDentition() {
   const loader = new STLLoader();
   const entries = Object.entries(TOOTH_FILES);
   const [loaded, presetManifest] = await Promise.all([
-    Promise.all(entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl`))),
+    // The STLs carry PRESETS_VERSION too, so a browser never pairs a cached
+    // old tooth with new overlays and face lists made for a remodeled one.
+    Promise.all(entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl?v=${PRESETS_VERSION}`))),
     fetch(PRESETS_URL).then((response) => {
       if (!response.ok) throw new Error(`Could not load ${PRESETS_URL} (${response.status})`);
       return response.json();
@@ -482,6 +491,7 @@ function createViewer(container, toothHandlers) {
       teeth = [...teethByArch.upper, ...teethByArch.lower];
       archCenters = {};
       archDepths = {};
+      const archWidths = {};
       for (const arch of ["upper", "lower"]) {
         // pivot -> centring group -> arch: the centring group moves the
         // arch's centre onto the pivot, so turning the pivot turns the arch
@@ -490,11 +500,18 @@ function createViewer(container, toothHandlers) {
         const box = new THREE.Box3().setFromObject(arches[arch]);
         archCenters[arch] = box.getCenter(new THREE.Vector3());
         archDepths[arch] = box.getSize(new THREE.Vector3()).z;
+        archWidths[arch] = box.getSize(new THREE.Vector3()).x;
         const centring = new THREE.Group();
         centring.position.copy(archCenters[arch]).negate();
         centring.add(arches[arch]);
         pivots[arch].add(centring);
       }
+      // Scaling the pivot scales the whole arch about its centre, overlays
+      // included. Its depth is scaled too, so "both" still spaces the arches
+      // by the gap.
+      const upperScale = (archWidths.lower * UPPER_ARCH_WIDTH_RATIO) / archWidths.upper;
+      pivots.upper.scale.setScalar(upperScale);
+      archDepths.upper *= upperScale;
       requestRender();
     },
     // Tints the teeth the chosen finding can go on, so staff can see where

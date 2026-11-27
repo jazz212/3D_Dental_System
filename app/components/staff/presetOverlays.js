@@ -9,9 +9,9 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 // move, turn and hide with it.
 const GLB_FOLDER = "/models/bodyparts3d/glb";
 
-// The preset files are cached as immutable (next.config.mjs), so bump this
-// whenever the GLBs or presets.json are replaced, or browsers keep the old ones.
-export const PRESETS_VERSION = 2;
+// The model files are cached as immutable (next.config.mjs), so bump this
+// whenever the STLs, GLBs or presets.json are replaced, or browsers keep the old ones.
+export const PRESETS_VERSION = 3;
 
 export const overlayUrlFor = (toothNumber, fmaFile) =>
   `${GLB_FOLDER}/tooth_${toothNumber}_${fmaFile}.glb?v=${PRESETS_VERSION}`;

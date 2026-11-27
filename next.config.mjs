@@ -12,11 +12,10 @@ const nextConfig = {
       { source: "/dashboard/settingpage", destination: "/dashboard/settings", permanent: false },
     ];
   },
-  // The 3D tooth models are ~10 MB and never change, so browsers may keep
+  // The 3D tooth models are ~16 MB and never change, so browsers may keep
   // them for a year instead of downloading them on every visit. If a model
-  // is ever replaced, give the new file a new name (or, for the preset GLBs
-  // and presets.json, bump PRESETS_VERSION in presetOverlays.js) so browsers
-  // fetch it.
+  // is ever replaced, bump PRESETS_VERSION in presetOverlays.js (the STLs,
+  // preset GLBs and presets.json all carry it) so browsers fetch it.
   async headers() {
     return [
       {
