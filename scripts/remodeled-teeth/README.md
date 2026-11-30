@@ -29,6 +29,12 @@ forward Y and up Z). The viewer itself turns the teeth upright.
 
 2. Copy `<export folder>/teeth/*.stl` into `public/models/bodyparts3d/teeth/`
    and `<export folder>/glb/*.glb` into `public/models/bodyparts3d/glb/`.
+   Then take the unused tooth mesh out of the GLBs (the chart draws the tooth
+   from the STL and only needs the marks; this makes the files ~30% smaller):
+
+   ```
+   node scripts/remodeled-teeth/strip-tooth-meshes.mjs
+   ```
 
 3. Update the backup face lists in `presets.json`:
 
