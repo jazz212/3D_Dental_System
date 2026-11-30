@@ -2,16 +2,18 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 // The 3D class presets as smooth overlay meshes. Each tooth's GLB
-// (public/models/bodyparts3d/glb) holds the tooth plus one hidden child mesh
-// per preset, named after the preset (userData.preset), in the same
-// coordinates as the tooth's STL. Only the overlays are used: the viewer
+// (public/models/bodyparts3d/glb) holds an empty tooth node with one hidden
+// child mesh per preset, named after the preset (userData.preset), in the same
+// coordinates as the tooth's STL. The tooth's own mesh was taken out of the
+// files (scripts/remodeled-teeth/strip-tooth-meshes.mjs) because the viewer
+// never used it. Only the overlays are used: the viewer
 // keeps drawing its own STL tooth and hangs the overlays under it, so they
 // move, turn and hide with it.
 const GLB_FOLDER = "/models/bodyparts3d/glb";
 
 // The model files are cached as immutable (next.config.mjs), so bump this
 // whenever the STLs, GLBs or presets.json are replaced, or browsers keep the old ones.
-export const PRESETS_VERSION = 3;
+export const PRESETS_VERSION = 4;
 
 export const overlayUrlFor = (toothNumber, fmaFile) =>
   `${GLB_FOLDER}/tooth_${toothNumber}_${fmaFile}.glb?v=${PRESETS_VERSION}`;

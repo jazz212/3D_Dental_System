@@ -45,6 +45,3 @@ forward Y and up Z). The viewer itself turns the teeth upright.
 4. Raise `PRESETS_VERSION` in `app/components/staff/presetOverlays.js` by
    one. Browsers keep the model files for a year, so without a new version
    number they would keep showing the old teeth.
-
-Don't run `scripts/tooth-presets` on these teeth: it rebuilds the Class 1
-and 2 marks automatically and would overwrite the marks from the Blender file.
