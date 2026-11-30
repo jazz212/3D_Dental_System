@@ -17,3 +17,17 @@ export const primaryButtonClass =
 // green on hover.
 export const outlineButtonClass =
   buttonBaseClass + " border border-[#1F4A3D] text-[#1F4A3D] hover:bg-[#1F4A3D] hover:text-white";
+
+// "Soft Earth" cards (DESIGN.md, Home Cards): no border or shadow, large
+// rounded corners, and a tint that says what kind of card it is. Callers add
+// one tint and their own layout.
+export const softCardClass = "rounded-[1.375rem] p-6 sm:p-7";
+export const sageTintClass = "bg-[#DFE8D8]"; // the live "today" status
+export const sandTintClass = "bg-[#EFE3C9]"; // cards for reaching the clinic (call, address, directions)
+export const lightOatTintClass = "bg-[#FBF7EE]"; // reference cards (hours, services, people)
+
+// Page titles of the inner public pages (Services, About Us, Location):
+// left-aligned in Varela Round, with one plain intro line under them.
+export const pageTitleClass = "font-display text-4xl text-[#1F2A24] sm:text-5xl md:text-6xl";
+export const pageIntroClass = "mt-5 max-w-2xl text-lg text-[#4A5149]";
+export const cardTitleClass = "font-display text-2xl text-[#1F2A24] md:text-3xl";

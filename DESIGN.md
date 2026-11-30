@@ -12,6 +12,9 @@ colors:
   sage-line: "#E4E6E0"
   sage-muted: "#8A8D82"
   stone-surface: "#EDEFEE"
+  paper: "#F8F4EB"
+  paper-white: "#FFFDF8"
+  enamel: "#F4EFE3"
   white: "#FFFFFF"
   gray-line: "#E5E7EB"
   gray-border: "#D1D5DB"
@@ -22,7 +25,7 @@ colors:
   error-surface: "#FEF2F2"
 typography:
   display:
-    fontFamily: "ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Varela Round, ui-rounded, ui-sans-serif, system-ui, sans-serif"
     fontSize: "3.75rem"
     fontWeight: 800
     lineHeight: 1
@@ -120,7 +123,7 @@ ToothPeak should feel like walking into a quiet, well-kept clinic: clean white r
 
 The system is restrained, not decorative. Colour does work (actions, current state, status), and the rest of the page is white and grey. Depth is mostly flat: thin borders separate things, and shadows appear only on public cards and on hover.
 
-Today the two halves use two related greens: a deep forest green on the public site and a brighter teal green in the staff dashboard. This is inherited, not a deliberate choice, and the plan is to **unify them on one green in a later pass**. Until then, stay inside the half you're working in and don't mix the two greens on one screen.
+The two halves use two related greens: a deep forest green on the public site and a brighter teal green in the staff dashboard. They started as an inherited difference, but on 2026-11-24 the team decided to **keep the two halves deliberately distinct**: the patient site and the staff tool have different jobs, so they keep their own green and their own heading voice (see The Two Voices Rule under Typography). Stay inside the half you're working in and don't mix the two greens on one screen.
 
 **Key Characteristics:**
 - White surfaces, one green accent per half, grey for everything structural.
@@ -134,15 +137,16 @@ Today the two halves use two related greens: a deep forest green on the public s
 A restrained palette of white and grey with one green voice per half, plus a terracotta reserved for emergencies.
 
 ### Primary
-- **Forest Green** (#1F4A3D): the public site's voice. Page titles, headings, the header wordmark, active nav underline, and primary "Book Appointment" buttons. Darkens to **Forest Green Deep** (#163A2F) on hover.
+- **Forest Green** (#1F4A3D): the public site's voice. Page titles, headings, active nav underline, primary "Book Appointment" buttons, the home tiles' icons, links and status dot, and today's day in the week chips. Forest Green Deep (#163A2F) also fills the home page's Book tile. Selected text on public pages is Forest Green with white text instead of the browser's blue. Darkens to **Forest Green Deep** (#163A2F) on hover.
 - **Teal Green** (#00685F): the staff dashboard's voice. Primary buttons, inline action icons, links and "Show … / Hide …" toggles, focus borders, the "today" and count highlights, and the active sidebar item. Darkens to **Teal Green Deep** (#004D45) on hover.
 
 ### Neutral
+- **Paper** (#F8F4EB): the cream of the logo, with a faint generated grain (fine fibres plus soft mottling), as the `paper` class in `app/globals.css`. The public header, the band behind the home cards, and the public footer. White cards sit on it.
 - **White** (#FFFFFF): every page and panel background.
 - **Mint Surface** (#F0FDFA): the staff input fill, sidebar hover and active background, soft highlight boxes, and the pinned Upcoming block on a patient record.
 - **Forest Ink** (#1F2D28): public body and nav text; near-black with a green cast.
 - **Sage Border / Sage Line / Sage Muted** (#D8DAD2 / #E4E6E0 / #8A8D82): public form borders, dividers, and quiet helper text and icons in the booking form.
-- **Stone Surface** (#EDEFEE): public footer background.
+- **Stone Surface** (#EDEFEE): the hover fill of the phone header's icon buttons.
 - **Gray Line / Gray Border / Gray Muted** (#E5E7EB / #D1D5DB / #6B7280): staff panel borders and table lines, input and secondary-button borders, and subtitles and helper text.
 
 ### Status
@@ -150,7 +154,7 @@ A restrained palette of white and grey with one green voice per half, plus a ter
 - **Error Red on Error Surface** (#DC2626 on #FEF2F2): form and load errors ("Couldn't load…", validation messages).
 
 ### Named Rules
-**The One Green Rule.** Each screen uses exactly one green: forest on public pages, teal in the dashboard. Never both on one screen until the planned unification.
+**The One Green Rule.** Each screen uses exactly one green: forest on public pages, teal in the dashboard. Never both on one screen.
 
 **The Green Means Go Rule.** The green accent marks what you can act on or where you are (primary button, active nav, focus, key counts). Structure, dividers and secondary text stay grey.
 
@@ -158,10 +162,9 @@ A restrained palette of white and grey with one green voice per half, plus a ter
 
 ## Typography
 
-**Display Font:** system sans-serif (`ui-sans-serif, system-ui, sans-serif`)
-**Body Font:** the same
+**Public site** (decided 2026-11-24, direction "Soft Earth"): **Varela Round** for headings (`font-display`) and **Nunito Sans** for text (`font-body`), loaded with `next/font` in `app/(public)/layout.js` so the files are served by the site itself. Soft rounded letters make the clinic feel gentle rather than clinical. Varela Round has a single weight (400), so public headings are never bold; the layout turns off the browser's fake bold (`font-synthesis-weight: none`). Earlier tries (Bricolage Grotesque, Atkinson Hyperlegible Next, Public Sans) were dropped.
 
-**Character:** one plain, familiar sans-serif carries everything, so the interface feels native and readable rather than styled. No web font is loaded (`app/layout.js` used to download Geist without applying it; that was removed). Adopting a web font would be a deliberate future change, not a fix.
+**Staff dashboard:** the system sans-serif (`ui-sans-serif, system-ui, sans-serif`) for everything. No web font is loaded there, so the tool feels native and stays quick.
 
 ### Hierarchy
 - **Display** (800, 3rem → 3.75rem on desktop, tight leading): public hero and page titles only ("Our Services").
@@ -171,13 +174,17 @@ A restrained palette of white and grey with one green voice per half, plus a ter
 - **Label** (500, 0.875rem): form labels, buttons in dense areas, helper and status text.
 
 ### Named Rules
-**The Weight Not Font Rule.** Hierarchy comes from size and weight steps. Never add a second typeface for emphasis.
+**The Weight Not Font Rule.** Within each half, hierarchy comes from size and weight steps. The public site has two faces (Varela Round for headings, Nunito Sans for text) and the dashboard one (the system font); never add another for emphasis. Public headings get their hierarchy from size alone, since Varela Round has one weight.
+
+**The Two Voices Rule.** The two halves speak differently on purpose (decided 2026-11-24). Public headings are large, rounded Varela Round, to reassure and invite patients. Staff page and panel titles are bold (700) in near-black, smaller, to stay quiet during daily work. Don't restyle one half to match the other; change this only as a deliberate decision.
 
 **The Readable Floor Rule.** Body text never goes below 0.875rem (14px), because many patients are older. 0.75rem is only for tiny meta text like file sizes.
 
 ## Layout
 
-- **Public site:** centered content in a `max-w-7xl` (1280px) container with 32px side padding. Heroes are centered, with prose capped near `max-w-2xl`. Card grids step from 1 column to 2 at `sm` to 3 at `lg`, with 24px gaps. Sections breathe with 64–80px vertical padding.
+- **Public site:** content in a `max-w-7xl` (1280px) container with 20px side padding on phones and 32px from `sm`; the header and footer use the same container, so their edges line up with the page. Prose is capped near `max-w-2xl`. Sections breathe with 64–80px vertical padding.
+- **Public home:** a bento grid of tinted cards on a Paper band, 12 columns from `lg` with 16px gaps (12px on phones), one column below `lg` in the same order: Book (8 columns, two rows tall), Today and Call (4 columns each, stacked beside it), Find us (5) and This week (7), then What we do (all 12).
+- **Other public pages** (Services, About Us, Location, booking, support, legal): unchanged. Heroes are centered, and card grids step from 1 column to 2 at `sm` to 3 at `lg`, with 24px gaps.
 - **Staff dashboard:** a floating white sidebar (rounded, 16px corners, 8px from the screen edge; collapsible on desktop and a slide-in drawer on phones) next to a full-width white content area with 16px padding. Each page opens with a title and subtitle on the left and primary actions on the right, stacking on phones. Content uses 16px gaps. Two-column layouts (for example 2/3 plus 1/3) only appear from `lg`. A record page (such as a patient) opens with a mint initials circle, the name in Headline, and one facts line of short items joined by "·", where each item never wraps internally; its one primary action sits on the right from `lg` and stacks below on smaller screens.
 - **Rows inside panels:** a row that switches from stacked to side by side does so on the panel's own width (a container query), not the screen's. With the sidebar open, a tablet screen is wide but the panel is not.
 - **Breakpoints:** Tailwind defaults `sm` 640px, `md` 768px, `lg` 1024px. Tables scroll horizontally inside their bordered box on small screens instead of squeezing.
@@ -221,6 +228,30 @@ Quiet and confident: solid green for the one main action, white with a grey bord
 - **Staff panel:** white, 1px Gray Line border, 8px corners, 20px padding, no shadow. Section title in Title style with no icon beside it, and an optional one-line grey subtitle (0.875rem) under it.
 - **Public card:** white, 1px border, 12–16px corners, 24–32px padding, with an optional resting shadow. Service cards gain a faint green border and a medium shadow on hover.
 
+### Home Cards (public)
+The home page's signature (direction "Soft Earth", chosen 2026-11-24, tuned the same day to look less generated): soft cards laid on the paper, each answering one thing a patient comes for and leading with its answer (the status, the phone number, the road) rather than a generic label. Nothing inside a card is boxed again: no cards in cards, no grid of identical tiles. Nothing floats or bounces.
+- **Card:** no border or shadow, 22px corners, 24–28px padding. The tint says what kind of card it is: Sage (#DFE8D8) for today's live status, Sand (#EFE3C9) for the cards you tap to reach the clinic (Call, Find us), Light Oat (#FBF7EE) for reference (This week, What we do). Headings in Varela Round, 1.25rem → 1.5rem, near-black (#1F2A24). On wide screens the Today card takes only the height it needs and the Call card fills the rest beside the Book card.
+- **Link cards (Call, Find us):** the whole card is the link. On hover a 2px Forest Green border appears (always there, transparent, so nothing shifts), the action line ("Call now", "Open in Google Maps", Forest Green semibold with a small icon) shows its full underline, and an arrow after an action nudges 4px forward (also on "Book a visit" and "All services and X-rays"; none under reduced motion). No lift, no shadow, no icon bubbles. Focus: a 2px Forest Green outline, offset 4px.
+- **Book card:** the one dark card, Forest Green Deep (#163A2F) with white text, 28px corners, two rows tall. It holds the page title (Varela Round, up to 4.5rem, at most 13 characters per line), one plain line in a pale green tint, and the page's main action: a cream pill button (at least 56px tall) with Forest Green Deep text.
+- **Today card:** only the live status ("Open now" / "Closed now") in Varela Round 1.875rem → 2.25rem with a 14px dot before it (Forest Green and gently pulsing when open, no pulse under reduced motion; warm grey when closed) and one line under it ("Opens tomorrow at 9:00 AM"). The words always say the state, so colour is never the only cue. The week's hours are not repeated here; This week shows them. Loading shows "Checking today's hours…" and a failed load shows the usual hours text, so wrong days never flash up.
+- **Call card:** the phone number is the card's heading, in Varela Round, Forest Green (2rem → 2.25rem, never wrapping), with one line under it ("Call the clinic to ask a question or book…") and "Call now" at the bottom.
+- **This week:** one Wheat (#EDE4CF) strip with 16px corners for the whole week, split by thin light lines: a column of rows on phones, seven columns from `sm`. Closed days on a paler wheat with warm grey text; today filled Forest Green with white text and the word "Today". Not seven separate boxes.
+- **What we do:** the nine services sit on the card itself in 1, 2 or 3 columns, each under a 2px Wheat rule, with its Filipino word under the name. Not boxed as nine identical tiles. "Show what each one is" opens every description in place (300 ms, instant under reduced motion, hidden from screen readers while folded); "All services and X-rays" links to the Services page.
+
+### Inner Public Pages (Services, About Us, Location)
+Same world as the home cards (decided 2026-11-24). Card shapes and tints come from `publicStyles.js` (`softCardClass`, `sageTintClass`, `sandTintClass`, `lightOatTintClass`), so every page matches the home page.
+- **Ground:** every public page sits on Paper (the `paper` class is on the layout's `<main>`).
+- **Page title:** left-aligned, Varela Round 2.25rem → 3.75rem in near-black, with one plain intro line under it at 1.125rem. No centred hero.
+- **Lists of services, X-ray views and dentists:** sit on one Light Oat card, divided by 2px Wheat (#EDE4CF) rules. Never a grid of identical white cards. A service opens in place to show its description (one at a time, chevron turns over).
+- **Clinic details (address, phone, hours):** on a Sand card beside the map; the map has the same 22px corners.
+- **About Us:** the facility statement is the page's one dark card (Forest Green Deep, 28px corners), words only until a real clinic photo exists. The dentists are listed by name and title; no grey "Photo" stand-ins. No unverified numbers (the old "15+ Years of Excellence" tile was removed until the clinic confirms a figure).
+
+### Footer (public)
+- **Style:** Paper background with a 1px warm top border (#E6DFCB), in the page's `max-w-7xl` container.
+- **Columns:** three from `md`, stacked on phones: the clinic name, address and a "Get directions" link; Hours with a "Call …" link; and Pages, a two-column list of every public page. Headings are Varela Round 1.125rem in Forest Green; text is 0.875rem.
+- **Links:** Forest Ink at 0.875rem and at least 44px tall; on hover they turn Forest Green and an underline appears.
+- **Bottom line:** below a 1px warm rule (#E6DFCB), the copyright on the left and a separate "Staff login" link on the right, kept apart from the patient links.
+
 ### Pill Toggles (staff)
 - **Style:** a light grey (gray-100) rounded track with 4px padding. The selected option is a white pill with a small shadow, in Teal Green medium text. The Dashboard uses this for the status filter; Patient Records uses it for its tabs, where the white pill slides between options over 300 ms.
 - **Not for status:** appointment status is not a toggle. It shows as the worded tinted pill described under Tables (staff).
@@ -247,7 +278,8 @@ The patient record's signature: one history of the patient, told by day.
 - **Length:** long histories show the latest days first, with a full-width secondary button for earlier days.
 
 ### Navigation
-- **Public header:** wordmark on the left in Forest Green bold, and centered links at 15px medium in Forest Ink. The active link has a 2px Forest Green underline. On hover a link turns green and its underline grows from the left over 300 ms.
+- **Public header:** a sticky bar on Paper with a 1px warm bottom border (#E6DFCB); the phone menu opens on the same Paper. The clinic logo sits on the left as the link home, 48px tall on phones and 56px from `md`. It is `public/Logo/ToothPeakLogo-transparent.png`, a copy of `ToothPeakLogo.jpg` with its cream background made see-through, so it prints straight onto the paper with no box around it, with the alt text "ToothPeak Dental Clinic". From `md`, centered links (Home, Services, About Us, Location) at 15px medium in Forest Ink; the active link has a 2px Forest Green underline and `aria-current`, and on hover a link turns green and its underline grows from the left over 300 ms. Booking is not a link: it is the filled public primary "Book Appointment" button on the right, with the clinic's phone number (Forest Green semibold, phone icon) beside it from `lg`.
+- **Public header on phones:** below `md`, a 44px call icon button sits beside the 44px menu button, both Forest Green with a Stone Surface hover. The menu opens under the bar (fading in over 200 ms, closing on Escape) with each page as a 48px row between thin grey dividers, then a full-width Book Appointment primary button and a full-width outline "Call …" button.
 - **Staff sidebar:** a floating white rounded panel (16px corners) listing Overview, Patient Records, Add Patient and Settings, with Logout pinned to the bottom. All items share one component with 8px corners. They're grey text by default and get a pale grey background on hover. The active page is medium-weight Teal Green on Mint Surface, marked with `aria-current`. There's no solid call-to-action button in the sidebar; the main actions live in each page's header. It collapses to icons on desktop (each icon has a tooltip) and becomes a slide-in drawer with a dimmed backdrop on phones.
 
 ### Tables (staff)
@@ -271,7 +303,7 @@ The patient record's signature: one history of the patient, told by day.
 - **Do** use the shared `ease-smooth` curve for 150–300 ms state transitions, and respect `motion-reduce`.
 
 ### Don't:
-- **Don't** mix Forest Green and Teal Green on one screen, and don't add a third green before the planned unification.
+- **Don't** mix Forest Green and Teal Green on one screen, and don't add a third green.
 - **Don't** add a thick coloured left border to cards or panels, or write labels in all capitals. Stat cards use a plain grey border and a sentence-case label.
 - **Don't** blur the backdrop behind pop-ups, zoom them in, or give them coloured titles. Use the shared `Dialog`.
 - **Don't** use emoji or hand-drawn one-off SVGs as icons.

@@ -1,5 +1,4 @@
-import Image from "next/image";
-import { BadgeCheck, MapPin, Phone, Clock, ArrowRight } from "lucide-react";
+import { MapPin, Phone, Clock, ArrowRight } from "lucide-react";
 import {
   CLINIC_ADDRESS,
   CLINIC_DIRECTIONS_URL,
@@ -7,7 +6,15 @@ import {
   CLINIC_PHONE_LINK,
 } from "@/lib/clinicContact";
 import ClinicHoursText from "./ClinicHoursText";
-import { primaryButtonClass } from "./publicStyles";
+import {
+  cardTitleClass,
+  lightOatTintClass,
+  pageIntroClass,
+  pageTitleClass,
+  primaryButtonClass,
+  sandTintClass,
+  softCardClass,
+} from "./publicStyles";
 
 const specialists = [
   { name: "Dr. Feliza Joy C. Taroy, DMD", role: "Doctor of Dental Medicine" },
@@ -17,14 +24,10 @@ const specialists = [
 export default function AboutUs() {
   return (
     <div>
-      {/* Header */}
 
-      {/* Hero */}
-      <section className="relative overflow-hidden px-5 py-16 text-center sm:px-8 sm:py-24">
-        <h1 className="text-4xl font-extrabold sm:text-5xl text-[#1F4A3D] md:text-6xl">
-          Elevating Dental Care.
-        </h1>
-        <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
+      <section className="mx-auto max-w-7xl px-5 pt-12 pb-10 sm:px-8 sm:pt-16">
+        <h1 className={pageTitleClass}>Elevating Dental Care.</h1>
+        <p className={pageIntroClass}>
           At ToothPeak, we combine clinical precision with organic warmth to
           provide an unparalleled patient experience. Our modern facility and
           expert team are dedicated to ensuring your dental health is managed
@@ -32,115 +35,74 @@ export default function AboutUs() {
         </p>
       </section>
 
-      {/* Facility + Mission */}
-      <section className="mx-auto max-w-7xl px-5 sm:px-8 pb-20">
-        <div className="grid gap-6 md:grid-cols-3">
-          <div className="relative overflow-hidden rounded-2xl md:col-span-2">
-            <div className="flex h-72 items-end bg-gradient-to-t from-black/70 via-black/10 to-transparent bg-[#4A7C6F] p-8 md:h-full">
-              <div className="text-white">
-                <h2 className="text-xl font-bold">State-of-the-Art Facility</h2>
-                <p className="mt-2 max-w-md text-sm text-white/90">
-                  Designed to reduce cognitive load and anxiety, our spaces
-                  utilize natural lighting and premium aesthetics to create a
-                  calming clinical environment.
-                </p>
-              </div>
-            </div>
+      {/* Facility + Mission. The facility card is the page's one dark card,
+          like the home page's Book card. There is no clinic photo yet, so it
+          shows only words instead of a stand-in picture. */}
+      <section className="mx-auto max-w-7xl px-5 pb-4 sm:px-8 sm:pb-5">
+        <div className="grid gap-3 sm:gap-4 md:grid-cols-3">
+          <div className="flex min-h-[16rem] flex-col justify-end rounded-[1.75rem] bg-[#163A2F] p-7 text-white sm:p-10 md:col-span-2">
+            <h2 className="font-display text-3xl sm:text-4xl">State-of-the-Art Facility</h2>
+            <p className="mt-3 max-w-lg text-lg text-[#D3E5DA]">
+              Designed to reduce cognitive load and anxiety, our spaces
+              utilize natural lighting and premium aesthetics to create a
+              calming clinical environment.
+            </p>
           </div>
 
-          <div className="flex flex-col gap-6">
-            <div className="rounded-2xl border border-gray-200 bg-white p-6">
-              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#EAF3EE]">
-                <BadgeCheck className="h-5 w-5 text-[#1F4A3D]" />
-              </div>
-              <h2 className="text-lg font-bold text-[#1F4A3D]">Our Mission</h2>
-              <p className="mt-2 text-sm text-gray-600">
-                To provide trustworthy, restorative, and highly efficient
-                dental care that bridges the gap between complex procedures
-                and patient comfort.
-              </p>
-            </div>
-
-            <div className="flex flex-1 flex-col items-center justify-center rounded-2xl bg-[#A9D5C0] p-6 text-center">
-              <p className="text-4xl font-extrabold text-[#1F4A3D]">15+</p>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-[#1F4A3D]">
-                Years of Excellence
-              </p>
-            </div>
+          <div className={`${softCardClass} ${lightOatTintClass}`}>
+            <h2 className="font-display text-2xl text-[#1F2A24]">Our Mission</h2>
+            <p className="mt-3 text-base text-[#3D4A44]">
+              To provide trustworthy, restorative, and highly efficient
+              dental care that bridges the gap between complex procedures
+              and patient comfort.
+            </p>
           </div>
         </div>
       </section>
 
-      {/* Specialists */}
-      <section className="border-t border-gray-200 bg-[#F0F3F1] px-5 sm:px-8 py-20">
-        <div className="mx-auto max-w-7xl text-center">
-          <h2 className="text-3xl font-bold text-[#1F4A3D] md:text-4xl">
-            Meet Our Specialists
-          </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-gray-600">
+      {/* Specialists: name cards only. The grey "Photo" boxes are gone until
+          real photos of the dentists exist. */}
+      <section className="mx-auto max-w-7xl px-5 pb-4 sm:px-8 sm:pb-5">
+        <div className={`${softCardClass} ${lightOatTintClass} sm:p-8`}>
+          <h2 className={cardTitleClass}>Meet Our Specialists</h2>
+          <p className="mt-3 max-w-2xl text-base text-[#4A5149]">
             Expert care delivered by professionals committed to continuing
             education and compassionate treatment.
           </p>
-
-          <div className="mx-auto mt-10 grid max-w-3xl gap-6 sm:grid-cols-2">
+          <ul className="mt-6 grid gap-x-10 sm:grid-cols-2">
             {specialists.map(({ name, role }) => (
-              <div
-                key={name}
-                className="overflow-hidden rounded-xl border border-gray-200 bg-white transition-all duration-200 hover:-translate-y-1 hover:shadow-lg"
-              >
-                <div className="flex h-56 items-center justify-center bg-gray-200 text-sm text-gray-400">
-                  Photo
-                </div>
-                <div className="p-4 text-left">
-                  <p className="font-bold text-[#1F4A3D]">{name}</p>
-                  <p className="text-sm text-gray-600">{role}</p>
-                </div>
-              </div>
+              <li key={name} className="border-t-2 border-[#EDE4CF] py-4">
+                <p className="font-display text-xl text-[#1F2A24]">{name}</p>
+                <p className="mt-0.5 text-base text-[#5A5340]">{role}</p>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 
-      {/* Visit Us */}
-      <section className="mx-auto max-w-7xl px-5 sm:px-8 py-20">
-        <div className="grid gap-10 md:grid-cols-2">
-          <div>
-            <h2 className="text-3xl font-bold text-[#1F4A3D]">Visit Our Clinic</h2>
-            <p className="mt-3 text-gray-600">
+      {/* Visit Us: a sand card, the colour of the cards for reaching the
+          clinic, beside the map. */}
+      <section className="mx-auto max-w-7xl px-5 pb-20 sm:px-8">
+        <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
+          <div className={`${softCardClass} ${sandTintClass} sm:p-8`}>
+            <h2 className={cardTitleClass}>Visit Our Clinic</h2>
+            <p className="mt-3 text-base text-[#5A5340]">
               Conveniently located with ample parking, providing a seamless
               arrival experience for your appointments.
             </p>
 
-            <div className="mt-8 space-y-6">
-              <div className="flex gap-3">
-                <MapPin className="mt-1 h-5 w-5 flex-shrink-0 text-[#1F4A3D]" />
-                <div>
-                  <p className="font-semibold">Address</p>
-                  <p className="text-sm text-gray-600">
-                    {CLINIC_ADDRESS}
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <Phone className="mt-1 h-5 w-5 flex-shrink-0 text-[#1F4A3D]" />
-                <div>
-                  <p className="font-semibold">Phone</p>
-                  <p className="text-sm text-gray-600">
-                    <a href={CLINIC_PHONE_LINK} className="inline-flex min-h-11 items-center font-medium text-[#1F4A3D] underline underline-offset-4">
-                      {CLINIC_PHONE}
-                    </a>
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <Clock className="mt-1 h-5 w-5 flex-shrink-0 text-[#1F4A3D]" />
-                <div>
-                  <p className="font-semibold">Hours</p>
-                  <p className="text-sm text-gray-600">
-                    <ClinicHoursText />
-                  </p>
-                </div>
-              </div>
+            <div className="mt-6 space-y-5">
+              <VisitDetail icon={MapPin} label="Address">
+                {CLINIC_ADDRESS}
+              </VisitDetail>
+              <VisitDetail icon={Phone} label="Phone">
+                <a href={CLINIC_PHONE_LINK} className="inline-flex min-h-11 items-center font-semibold text-[#1F4A3D] underline underline-offset-4">
+                  {CLINIC_PHONE}
+                </a>
+              </VisitDetail>
+              <VisitDetail icon={Clock} label="Hours">
+                <ClinicHoursText />
+              </VisitDetail>
             </div>
 
             <a
@@ -154,7 +116,7 @@ export default function AboutUs() {
             </a>
           </div>
 
-          <div className="min-h-[320px] overflow-hidden rounded-2xl">
+          <div className="min-h-[320px] overflow-hidden rounded-[1.375rem]">
             <iframe
               title="ToothPeak Dental Clinic location"
               src="https://maps.google.com/maps?q=ToothPeak%20Dental%20Clinic%2C%20FGC%20Building%2C%20Tagaytay-Nasugbu%20Road%2C%20Tagaytay%20City&output=embed"
@@ -168,6 +130,19 @@ export default function AboutUs() {
         </div>
       </section>
 
+    </div>
+  );
+}
+
+// One line of the clinic's details: an icon, a label and the value.
+function VisitDetail({ icon: Icon, label, children }) {
+  return (
+    <div className="flex gap-3">
+      <Icon aria-hidden="true" className="mt-1 h-5 w-5 flex-shrink-0 text-[#1F4A3D]" />
+      <div>
+        <p className="font-semibold text-[#1F2A24]">{label}</p>
+        <p className="text-base text-[#3A3528]">{children}</p>
+      </div>
     </div>
   );
 }
