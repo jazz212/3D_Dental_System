@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Check, X } from "lucide-react";
-import { CLASS_OPTIONS, CONDITIONS, findClassOption, findCondition } from "@/lib/cavityClasses";
+import { CONDITIONS, PICKER_GROUPS, canMarkTooth, findClassOption, findCondition } from "@/lib/cavityClasses";
 import { panelClass, rowActionButtonClass } from "./staffStyles";
 
 // The dentist's own drawings, cut from the class sheets (one example tooth
@@ -11,9 +11,15 @@ const THUMBNAIL_FOLDER = "/models/cavity-marks/thumbnails";
 // (caries) and blue (restoration) drawing. Staff pick one, then click a tooth.
 // inspectedTooth / toothFindings: a double-clicked tooth and the findings
 // on it; those findings are highlighted. onCloseInspection stops that.
-export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection }) {
-  const isOnTooth = (classOption, condition) =>
+// arch: the chart's Upper / Lower / Both view; the Premolars section shows
+// the lower premolar drawings while the lower arch is shown, else the upper.
+// selected / onSelect: { classId, conditionId, pickerGroupId }.
+export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch }) {
+  // Only the section that fits the inspected tooth is highlighted, so a
+  // premolar's Class 1 doesn't light up the Molars section too.
+  const isOnTooth = (classOption, condition, pickerGroupId) =>
     inspectedTooth !== null &&
+    canMarkTooth(classOption, inspectedTooth, pickerGroupId) &&
     toothFindings.some((finding) => finding.classId === classOption.id && finding.conditionId === condition.id);
 
   return (
@@ -37,10 +43,11 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
           </span>
         ))}
 
-        {CLASS_OPTIONS.map((classOption) => (
-          <FindingRow
-            key={classOption.id}
-            classOption={classOption}
+        {PICKER_GROUPS.map((pickerGroup) => (
+          <PickerSection
+            key={pickerGroup.id}
+            pickerGroup={pickerGroup}
+            arch={arch}
             selected={selected}
             onSelect={onSelect}
             isOnTooth={isOnTooth}
@@ -50,6 +57,38 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
       </div>
     </section>
   );
+}
+
+// A heading ("Premolars"), then one row per class in that section.
+function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
+  return (
+    <>
+      <h3 className="col-span-3 mt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        {pickerGroup.label}
+      </h3>
+      {pickerGroup.classIds.map((classId) => (
+        <FindingRow
+          key={classId}
+          classOption={findClassOption(classId)}
+          pickerGroup={pickerGroup}
+          arch={arch}
+          selected={selected}
+          onSelect={onSelect}
+          isOnTooth={isOnTooth}
+          inspectedTooth={inspectedTooth}
+        />
+      ))}
+    </>
+  );
+}
+
+// "class-2-mesial-caries-premolar-lower.png". With "Both" shown, the
+// Premolars section uses the upper drawings.
+function thumbnailFileFor(classOption, condition, pickerGroup, arch) {
+  const baseName = `${classOption.thumbnail ?? classOption.id}-${condition.id}`;
+  if (!pickerGroup.premolarDrawings) return `${THUMBNAIL_FOLDER}/${baseName}.png`;
+  const archWord = arch === "lower" ? "lower" : "upper";
+  return `${THUMBNAIL_FOLDER}/${baseName}-premolar-${archWord}.png`;
 }
 
 // "Tooth 16: Class 1 caries, Class 5 restoration" with a close button.
@@ -74,7 +113,7 @@ function InspectedToothBar({ toothNumber, toothFindings, onClose }) {
 }
 
 // One class: its name, then its red and blue drawings as buttons.
-function FindingRow({ classOption, selected, onSelect, isOnTooth, inspectedTooth }) {
+function FindingRow({ classOption, pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
   return (
     <>
       <span className="border-t border-gray-100 py-1">{classOption.label}</span>
@@ -83,9 +122,15 @@ function FindingRow({ classOption, selected, onSelect, isOnTooth, inspectedTooth
           <FindingButton
             classOption={classOption}
             condition={condition}
-            isSelected={selected?.classId === classOption.id && selected?.conditionId === condition.id}
-            isOnTooth={isOnTooth(classOption, condition)}
+            pickerGroup={pickerGroup}
+            isSelected={
+              selected?.classId === classOption.id &&
+              selected?.conditionId === condition.id &&
+              selected?.pickerGroupId === pickerGroup.id
+            }
+            isOnTooth={isOnTooth(classOption, condition, pickerGroup.id)}
             inspectedTooth={inspectedTooth}
+            thumbnailFile={thumbnailFileFor(classOption, condition, pickerGroup, arch)}
             onSelect={onSelect}
           />
         </span>
@@ -97,12 +142,13 @@ function FindingRow({ classOption, selected, onSelect, isOnTooth, inspectedTooth
 // The chosen drawing gets a thick dark ring. A drawing already on the
 // double-clicked tooth gets a light background in its colour and a check
 // badge, so "chosen" and "already on the tooth" never look the same.
-function FindingButton({ classOption, condition, isSelected, isOnTooth, inspectedTooth, onSelect }) {
-  const label = `${classOption.label}, ${condition.label}${isOnTooth ? `, on tooth ${inspectedTooth}` : ""}`;
+// The label names the section, because Class 1 and 2 appear in two of them.
+function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTooth, inspectedTooth, thumbnailFile, onSelect }) {
+  const label = `${pickerGroup.label}: ${classOption.label}, ${condition.label}${isOnTooth ? `, on tooth ${inspectedTooth}` : ""}`;
   return (
     <button
       type="button"
-      onClick={() => onSelect({ classId: classOption.id, conditionId: condition.id })}
+      onClick={() => onSelect({ classId: classOption.id, conditionId: condition.id, pickerGroupId: pickerGroup.id })}
       aria-label={label}
       aria-pressed={isSelected}
       style={isOnTooth ? { backgroundColor: condition.hintColor } : undefined}
@@ -111,7 +157,7 @@ function FindingButton({ classOption, condition, isSelected, isOnTooth, inspecte
       }`}
     >
       <Image
-        src={`${THUMBNAIL_FOLDER}/${classOption.thumbnail ?? classOption.id}-${condition.id}.png`}
+        src={thumbnailFile}
         alt=""
         fill
         sizes="72px"

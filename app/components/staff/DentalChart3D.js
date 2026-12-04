@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Maximize2, Minimize2, RotateCcw } from "lucide-react";
-import { APPLIES_TO_TEXT, classAppliesToTooth, findClassOption, findCondition } from "@/lib/cavityClasses";
+import { canMarkTooth, findClassOption, findCondition, markableTeethText } from "@/lib/cavityClasses";
 import { placeOnTooth } from "@/lib/toothFindings";
 import { panelClass, secondaryButtonClass } from "./staffStyles";
 import useFullscreen from "./useFullscreen";
@@ -16,7 +16,9 @@ import FindingsList from "./FindingsList";
 // Findings live only on this page for now; they are not saved yet.
 export default function DentalChart3D({ patientId }) {
   const [arch, setArch] = useState("upper"); // which arch the model shows
-  const [selectedFinding, setSelectedFinding] = useState(null); // { classId, conditionId }
+  // { classId, conditionId, pickerGroupId }: pickerGroupId is the picker
+  // section it was picked from (Molars, Premolars...), which decides the teeth.
+  const [selectedFinding, setSelectedFinding] = useState(null);
   const [findings, setFindings] = useState([]);
   // A note about the last click, or null. tone "warning": it didn't add a
   // mark (class 2 on a front tooth, already marked). tone "info": it changed
@@ -68,10 +70,11 @@ export default function DentalChart3D({ patientId }) {
   const addFindingOn = (toothNumber, { keepChoice = false } = {}) => {
     if (!selectedFinding) return;
     const classOption = findClassOption(selectedFinding.classId);
-    if (!classAppliesToTooth(classOption, toothNumber)) {
+    const { pickerGroupId } = selectedFinding;
+    if (!canMarkTooth(classOption, toothNumber, pickerGroupId)) {
       setNotice({
         tone: "warning",
-        text: `${classOption.label} is only for ${APPLIES_TO_TEXT[classOption.appliesTo]}. Tooth ${toothNumber} wasn't marked.`,
+        text: `This ${classOption.label} drawing is only for ${markableTeethText(classOption, pickerGroupId)}. Tooth ${toothNumber} wasn't marked.`,
       });
       return;
     }
@@ -85,7 +88,9 @@ export default function DentalChart3D({ patientId }) {
   // Returns a note to show, or null when the finding was simply added.
   const placeFinding = (toothNumber) => {
     const toothFindings = findings.filter((finding) => finding.toothNumber === toothNumber);
-    const { findings: nextToothFindings, change } = placeOnTooth(toothFindings, toothNumber, selectedFinding);
+    // Saved findings don't keep the picker section, only class and condition.
+    const { classId, conditionId } = selectedFinding;
+    const { findings: nextToothFindings, change } = placeOnTooth(toothFindings, toothNumber, { classId, conditionId });
     if (change === "unchanged") {
       return { tone: "warning", text: `Tooth ${toothNumber} already has ${describeFindings(nextToothFindings)}.` };
     }
@@ -105,7 +110,11 @@ export default function DentalChart3D({ patientId }) {
   // Pressing the chosen drawing again un-chooses it (and clears the tint).
   const chooseFinding = (choice) => {
     setSelectedFinding((previous) =>
-      previous?.classId === choice.classId && previous?.conditionId === choice.conditionId ? null : choice
+      previous?.classId === choice.classId &&
+      previous?.conditionId === choice.conditionId &&
+      previous?.pickerGroupId === choice.pickerGroupId
+        ? null
+        : choice
     );
   };
 
@@ -179,6 +188,7 @@ export default function DentalChart3D({ patientId }) {
               inspectedTooth={inspectedTooth}
               toothFindings={inspectedToothFindings}
               onCloseInspection={() => setInspectedTooth(null)}
+              arch={arch}
             />
           </div>
           {notice && <Notice tone={notice.tone} text={notice.text} />}

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
-  classAppliesToTooth,
+  canMarkTooth,
   findClassOption,
   findCondition,
   isLowerTooth,
@@ -81,7 +81,7 @@ function hintTintFor(hex) {
 // Renders the teeth in a WebGL canvas that fills its parent, starting from
 // the biting surfaces (occlusal view). Drag to rotate, scroll or pinch to zoom.
 // arch: "upper", "lower" or "both". findings: marks to draw.
-// selectedFinding: the chosen { classId, conditionId }, or null. While one
+// selectedFinding: the chosen { classId, conditionId, pickerGroupId }, or null. While one
 // is chosen, clicks place it and the teeth it can go on are tinted its colour.
 // resetKey: change it to put the camera back to the starting view.
 // Holding Space over the model makes drag move it instead of turning it.
@@ -440,7 +440,7 @@ function createViewer(container, toothHandlers) {
     const hintColor = hintFinding && hintTintFor(findCondition(hintFinding.conditionId).hintColor);
     teeth.forEach((tooth) => {
       const toothNumber = toothNumberOf(tooth);
-      const isMarkable = classOption && classAppliesToTooth(classOption, toothNumber);
+      const isMarkable = classOption && canMarkTooth(classOption, toothNumber, hintFinding.pickerGroupId);
       const marks = shownFindings
         .filter((finding) => finding.toothNumber === toothNumber)
         .flatMap((finding) => {
