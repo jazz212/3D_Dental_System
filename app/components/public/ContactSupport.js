@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { Phone, Mail, Clock } from "lucide-react";
-import { CLINIC_HOURS, CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import ClinicHoursText from "./ClinicHoursText";
+import { outlineButtonClass, primaryButtonClass } from "./publicStyles";
 
 const contactDetails = [
   { icon: Phone, label: "Phone", value: CLINIC_PHONE, href: CLINIC_PHONE_LINK },
   { icon: Mail, label: "Email", value: "support@toothpeak.com" },
-  { icon: Clock, label: "Clinic Hours", value: CLINIC_HOURS },
+  // Read from Settings, the same hours bookings follow.
+  { icon: Clock, label: "Clinic Hours", value: <ClinicHoursText showClosedDays={false} /> },
 ];
 
 export default function ContactSupport() {
@@ -62,14 +65,14 @@ export default function ContactSupport() {
             <div className="mt-6 flex flex-col gap-3">
               <a
                 href={CLINIC_PHONE_LINK}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-[#1F4A3D] px-6 font-semibold text-white transition-colors duration-200 hover:bg-[#163a2f]"
+                className={primaryButtonClass}
               >
-                <Phone className="h-4 w-4" />
+                <Phone className="h-4 w-4" aria-hidden="true" />
                 Call {CLINIC_PHONE}
               </a>
               <Link
                 href="/appointments"
-                className="inline-flex min-h-12 items-center justify-center rounded-md border border-[#1F4A3D] px-6 font-semibold text-[#1F4A3D] transition-colors duration-200 hover:bg-[#EDEFEE]"
+                className={outlineButtonClass}
               >
                 Request an appointment
               </Link>

@@ -3,7 +3,7 @@ const sections = [
   {
     title: "Information We Collect",
     body: [
-      "We collect personal information you provide when scheduling appointments, including your name, contact details, date of birth, and medical or dental history. When you request an appointment online we collect the patient's name, email address, date of birth, the reason for the visit, and any notes you add. Treatment records are created by our staff during your visits.",
+      "We collect personal information you provide when scheduling appointments, including your name, contact details, date of birth, and medical or dental history. When you request an appointment online we collect the patient's name, email address, mobile number, date of birth, the reason for the visit, and any notes you add. Treatment records are created by our staff during your visits.",
     ],
   },
   {

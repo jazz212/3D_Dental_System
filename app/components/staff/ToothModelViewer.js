@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
-  classAppliesToTooth,
+  canMarkTooth,
   findClassOption,
   findCondition,
   isLowerTooth,
@@ -39,6 +39,13 @@ const TOOTH_FILES = {
 // ranges: those triangles are coloured instead only if a tooth's overlays
 // can't be loaded (the edges come out stair-stepped).
 const PRESETS_URL = `/models/bodyparts3d/presets.json?v=${PRESETS_VERSION}`;
+
+// How much wider the upper arch is shown than the lower one. The dentist
+// asked for the upper arch to look slightly bigger, as in a real mouth where
+// the upper teeth close over the lower ones. Our models have it the other
+// way round (upper ~58 mm wide, lower ~62 mm), so the upper arch is scaled
+// until it is this much wider than the lower.
+const UPPER_ARCH_WIDTH_RATIO = 1.05;
 
 // A press that moves further than this (in pixels) is a drag to rotate,
 // not a click on a tooth.
@@ -74,10 +81,10 @@ function hintTintFor(hex) {
 // Renders the teeth in a WebGL canvas that fills its parent, starting from
 // the biting surfaces (occlusal view). Drag to rotate, scroll or pinch to zoom.
 // arch: "upper", "lower" or "both". findings: marks to draw.
-// selectedFinding: the chosen { classId, conditionId }, or null. While one
+// selectedFinding: the chosen { classId, conditionId, pickerGroupId }, or null. While one
 // is chosen, clicks place it and the teeth it can go on are tinted its colour.
 // resetKey: change it to put the camera back to the starting view.
-// Holding Space over the model makes drag move it instead of turning it.
+// Right-drag moves the model; that is the only way to move it with a mouse.
 // onToothClick(toothNumber, { keepChoice }) / onToothDoubleClick(toothNumber):
 // a tooth was clicked / double-clicked. keepChoice is true for Shift-click.
 export default function ToothModelViewer({
@@ -94,50 +101,11 @@ export default function ToothModelViewer({
   const onToothClickRef = useRef(onToothClick);
   const onToothDoubleClickRef = useRef(onToothDoubleClick);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | error
-  // Space held while the pointer is over the model: drag moves it (grab).
-  const [isGrabbing, setIsGrabbing] = useState(false);
-  const isPointerOverRef = useRef(false);
-  const isGrabbingRef = useRef(false);
 
   useEffect(() => {
     onToothClickRef.current = onToothClick;
     onToothDoubleClickRef.current = onToothDoubleClick;
   }, [onToothClick, onToothDoubleClick]);
-
-  // Space only grabs while the pointer is over the model, so elsewhere it
-  // still scrolls the page and presses buttons as usual. Over the model the
-  // key is swallowed (page doesn't scroll, a focused picker button isn't
-  // pressed). Leaving the window lets go, so grab mode can't get stuck.
-  useEffect(() => {
-    const isSpace = (event) => event.code === "Space";
-    const setGrab = (isOn) => {
-      isGrabbingRef.current = isOn;
-      setIsGrabbing(isOn);
-    };
-    const handleKeyDown = (event) => {
-      if (!isSpace(event) || !isPointerOverRef.current) return;
-      event.preventDefault();
-      if (!isGrabbingRef.current) setGrab(true);
-    };
-    const handleKeyUp = (event) => {
-      if (!isSpace(event) || !isGrabbingRef.current) return;
-      event.preventDefault();
-      setGrab(false);
-    };
-    const letGo = () => setGrab(false);
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("blur", letGo);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("blur", letGo);
-    };
-  }, []);
-
-  useEffect(() => {
-    viewerRef.current?.setGrabMode(isGrabbing);
-  }, [isGrabbing]);
 
   useEffect(() => {
     let ignore = false;
@@ -177,17 +145,11 @@ export default function ToothModelViewer({
     if (loadState === "ready") viewerRef.current.showHint(selectedFinding);
   }, [selectedFinding, loadState]);
 
-  const cursorClass = isGrabbing
-    ? "cursor-grab active:cursor-grabbing"
-    : selectedFinding !== null
-      ? "cursor-crosshair"
-      : "";
+  const cursorClass = selectedFinding !== null ? "cursor-crosshair" : "";
 
   return (
     <div
       ref={containerRef}
-      onPointerEnter={() => (isPointerOverRef.current = true)}
-      onPointerLeave={() => (isPointerOverRef.current = false)}
       className={`relative h-full w-full touch-none ${cursorClass}`}
     >
       {loadState === "loading" && (
@@ -210,7 +172,9 @@ async function loadDentition() {
   const loader = new STLLoader();
   const entries = Object.entries(TOOTH_FILES);
   const [loaded, presetManifest] = await Promise.all([
-    Promise.all(entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl`))),
+    // The STLs carry PRESETS_VERSION too, so a browser never pairs a cached
+    // old tooth with new overlays and face lists made for a remodeled one.
+    Promise.all(entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl?v=${PRESETS_VERSION}`))),
     fetch(PRESETS_URL).then((response) => {
       if (!response.ok) throw new Error(`Could not load ${PRESETS_URL} (${response.status})`);
       return response.json();
@@ -333,6 +297,20 @@ function createViewer(container, toothHandlers) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
 
+  // OrbitControls also moves the model on Shift-, Ctrl- or Cmd-drag with the
+  // left button. Only right-drag should move it, and Shift is already used
+  // for "Shift-click to mark several teeth". So, just before OrbitControls
+  // reads a press, panning is turned off for a left press with one of those
+  // keys (such a drag then does nothing) and back on for every other press.
+  // The listener is on the container in the capture phase, because that runs
+  // before the canvas's own listeners, including OrbitControls'.
+  const blockModifierPan = (event) => {
+    const isLeftButton = event.button === 0;
+    const hasPanModifier = event.shiftKey || event.ctrlKey || event.metaKey;
+    controls.enablePan = !(isLeftButton && hasPanModifier);
+  };
+  container.addEventListener("pointerdown", blockModifierPan, { capture: true });
+
   // Each arch hangs from a pivot at its own centre, so each can be turned to
   // show its biting side and moved into place on its own. Findings hang
   // under the teeth (overlays), so they turn and hide with them.
@@ -364,18 +342,8 @@ function createViewer(container, toothHandlers) {
   resizeObserver.observe(container);
   resize();
 
-  // Grab mode (Space held): left-drag moves the model instead of turning
-  // it, and clicks don't place marks.
-  let isGrabMode = false;
-
   const shownTeeth = () => teeth.filter((tooth) => tooth.visible);
-  const stopClickTracking = trackToothClicks(
-    renderer.domElement,
-    camera,
-    shownTeeth,
-    toothHandlers,
-    () => isGrabMode
-  );
+  const stopClickTracking = trackToothClicks(renderer.domElement, camera, shownTeeth, toothHandlers);
 
   // "change" fires on every camera move. Listening for it, rather than
   // checking what the loop's own controls.update() returns, matters for zoom:
@@ -395,8 +363,8 @@ function createViewer(container, toothHandlers) {
 
   // Starts loading a tooth's preset overlays (once) and repaints when they
   // arrive. They hang under the tooth mesh, so they take its position, turn
-  // and visibility. If they can't be loaded, the tooth's own triangles are
-  // coloured instead, so the finding still shows.
+  // and visibility. While they load, and if they can't be loaded, the tooth's
+  // own triangles are coloured instead, so the finding still shows.
   let isDisposed = false;
   const loadOverlays = (tooth) => {
     const { userData } = tooth;
@@ -431,7 +399,7 @@ function createViewer(container, toothHandlers) {
     const hintColor = hintFinding && hintTintFor(findCondition(hintFinding.conditionId).hintColor);
     teeth.forEach((tooth) => {
       const toothNumber = toothNumberOf(tooth);
-      const isMarkable = classOption && classAppliesToTooth(classOption, toothNumber);
+      const isMarkable = classOption && canMarkTooth(classOption, toothNumber, hintFinding.pickerGroupId);
       const marks = shownFindings
         .filter((finding) => finding.toothNumber === toothNumber)
         .flatMap((finding) => {
@@ -446,8 +414,10 @@ function createViewer(container, toothHandlers) {
         overlay.visible = Boolean(mark);
         if (mark) overlay.material = overlayMaterial(mark.color);
       });
+      // Until the overlays are ready (still downloading, or failed), colour the
+      // tooth's own triangles so a finding shows the moment it is placed.
       const faceMarks =
-        overlayState === "failed"
+        overlayState !== "ready"
           ? marks.map(({ presetName, color }) => ({ faces: presetFaces[presetName] ?? [], color: colorFor(color) }))
           : [];
       paintTooth(tooth, isMarkable ? hintColor : colorFor(ENAMEL_COLOR), faceMarks);
@@ -480,6 +450,7 @@ function createViewer(container, toothHandlers) {
       teeth = [...teethByArch.upper, ...teethByArch.lower];
       archCenters = {};
       archDepths = {};
+      const archWidths = {};
       for (const arch of ["upper", "lower"]) {
         // pivot -> centring group -> arch: the centring group moves the
         // arch's centre onto the pivot, so turning the pivot turns the arch
@@ -488,11 +459,18 @@ function createViewer(container, toothHandlers) {
         const box = new THREE.Box3().setFromObject(arches[arch]);
         archCenters[arch] = box.getCenter(new THREE.Vector3());
         archDepths[arch] = box.getSize(new THREE.Vector3()).z;
+        archWidths[arch] = box.getSize(new THREE.Vector3()).x;
         const centring = new THREE.Group();
         centring.position.copy(archCenters[arch]).negate();
         centring.add(arches[arch]);
         pivots[arch].add(centring);
       }
+      // Scaling the pivot scales the whole arch about its centre, overlays
+      // included. Its depth is scaled too, so "both" still spaces the arches
+      // by the gap.
+      const upperScale = (archWidths.lower * UPPER_ARCH_WIDTH_RATIO) / archWidths.upper;
+      pivots.upper.scale.setScalar(upperScale);
+      archDepths.upper *= upperScale;
       requestRender();
     },
     // Tints the teeth the chosen finding can go on, so staff can see where
@@ -500,10 +478,6 @@ function createViewer(container, toothHandlers) {
     showHint(selectedFinding) {
       hintFinding = selectedFinding;
       repaint();
-    },
-    setGrabMode(isOn) {
-      isGrabMode = isOn;
-      controls.mouseButtons.LEFT = isOn ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     },
     // Switching arches also re-frames the camera on what is now shown.
     showArch(archChoice) {
@@ -526,6 +500,7 @@ function createViewer(container, toothHandlers) {
       isDisposed = true;
       renderer.setAnimationLoop(null);
       stopClickTracking();
+      container.removeEventListener("pointerdown", blockModifierPan, { capture: true });
       resizeObserver.disconnect();
       // Each visit loads its own copy of the teeth, so free this one's
       // graphics memory rather than letting copies pile up. Overlay shapes
@@ -548,8 +523,7 @@ const toothNumberOf = (toothMesh) => Number(toothMesh.name.replace("tooth-", "")
 
 // Reports the FDI number of a clicked or double-clicked tooth. getShownTeeth
 // leaves out the hidden arch, so its teeth can't catch clicks.
-// isPaused: true while clicks should do nothing (Space held to move the model).
-function trackToothClicks(canvas, camera, getShownTeeth, { onClick, onDoubleClick }, isPaused) {
+function trackToothClicks(canvas, camera, getShownTeeth, { onClick, onDoubleClick }) {
   const raycaster = new THREE.Raycaster();
   let pressStart = null;
 
@@ -566,12 +540,19 @@ function trackToothClicks(canvas, camera, getShownTeeth, { onClick, onDoubleClic
     return hit ? toothNumberOf(hit.object) : null;
   };
 
+  // Only a left press (or a finger/pen tap, which also reports button 0) can
+  // mark a tooth. Right-drag moves the model, so a short right-click must not
+  // place a mark by accident.
   const handlePointerDown = (event) => {
+    if (event.button !== 0) {
+      pressStart = null;
+      return;
+    }
     pressStart = { x: event.clientX, y: event.clientY };
   };
 
   const handlePointerUp = (event) => {
-    if (!pressStart || isPaused()) return;
+    if (!pressStart) return;
     const moved = Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y);
     pressStart = null;
     if (moved > CLICK_MOVE_LIMIT) return;
@@ -581,7 +562,6 @@ function trackToothClicks(canvas, camera, getShownTeeth, { onClick, onDoubleClic
   };
 
   const handleDoubleClick = (event) => {
-    if (isPaused()) return;
     const toothNumber = toothAt(event);
     if (toothNumber !== null) onDoubleClick(toothNumber);
   };

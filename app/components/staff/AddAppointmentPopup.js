@@ -14,20 +14,27 @@ import {
   SERVICE_OPTIONS,
 } from "@/lib/appointments";
 import {
-  START_TIME_OPTIONS,
-  END_TIME_OPTIONS,
+  getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
 } from "@/lib/appointmentTimes";
+import { useClinicHours } from "@/lib/useClinicHours";
+import { phoneNumberProblem } from "@/lib/phoneNumber";
+import { emailProblem } from "@/lib/emailAddress";
 import PatientPicker from "./PatientPicker";
+import TimeSlotSelects from "./TimeSlotSelects";
 
 // initialPatient ({ id, full_name, contact_number }) comes from "Book
 // appointment" on a patient's page. Without it the form starts empty.
 export default function NewAppointment({ onClose, onAppointmentAdded, initialPatient }) {
+  // A booking is always for a visit still to come, so past dates are greyed
+  // out in the picker (min) and refused on submit in case one is typed.
+  const todayString = getLocalDateString(new Date());
   const [formData, setFormData] = useState({
     patientId: initialPatient?.id || "",
     patientName: initialPatient?.full_name || "",
     contactNumber: initialPatient?.contact_number || "",
+    email: "",
     date: "",
     startTime: "",
     endTime: "",
@@ -38,6 +45,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
   // picked date are ignored instead of reset inside the effect.
   const [booked, setBooked] = useState({ date: "", ranges: [] });
   const bookedRanges = booked.date === formData.date ? booked.ranges : [];
+  const { weekHours, hoursFailed } = useClinicHours();
 
   useEffect(() => {
     if (!formData.date) return;
@@ -57,6 +65,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
   const [fieldErrors, setFieldErrors] = useState({
     patientName: false,
     contactNumber: false,
+    email: false,
     date: false,
     startTime: false,
     endTime: false,
@@ -69,7 +78,13 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    // Times picked for one day may not exist on another (different hours,
+    // or a closed day), so a new date clears them.
+    if (name === "date") {
+      setFormData((prev) => ({ ...prev, date: value, startTime: "", endTime: "" }));
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
     setFieldErrors((prev) => ({ ...prev, [name]: false }));
     setError(null);
     setSuccess(false);
@@ -99,12 +114,15 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
   // Choosing a registered patient puts their own contact number in, so a
   // number left over from a previously chosen patient can't stay behind.
   // The typed number is kept only when the patient has none on file.
+  // The email is always replaced: it is optional, so leaving it blank is
+  // safe, while a leftover email would send the confirmation to someone else.
   const handlePatientSelected = (patient) => {
     setFormData((prev) => ({
       ...prev,
       patientId: patient.id,
       patientName: patient.full_name,
       contactNumber: patient.contact_number || prev.contactNumber,
+      email: patient.email || "",
     }));
     setFieldErrors((prev) => ({ ...prev, patientName: false }));
   };
@@ -117,6 +135,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     setFieldErrors({
       patientName: false,
       contactNumber: false,
+      email: false,
       date: false,
       startTime: false,
       endTime: false,
@@ -130,8 +149,25 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
       setFieldErrors((prev) => ({ ...prev, patientName: true }));
       isValid = false;
     }
+    const phoneProblem = phoneNumberProblem(formData.contactNumber);
+    if (phoneProblem) {
+      setFieldErrors((prev) => ({ ...prev, contactNumber: true }));
+      setError(phoneProblem);
+      isValid = false;
+    }
+    const emailCheck = emailProblem(formData.email);
+    if (emailCheck) {
+      setFieldErrors((prev) => ({ ...prev, email: true }));
+      setError(emailCheck);
+      isValid = false;
+    }
     if (!formData.date) {
       setFieldErrors((prev) => ({ ...prev, date: true }));
+      isValid = false;
+    }
+    else if (formData.date < todayString) {
+      setFieldErrors((prev) => ({ ...prev, date: true }));
+      setError("That date has already passed. Pick today or a later date.");
       isValid = false;
     }
     if (!formData.startTime) {
@@ -177,6 +213,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
         patientId: "",
         patientName: "",
         contactNumber: "",
+        email: "",
         date: "",
         startTime: "",
         endTime: "",
@@ -187,6 +224,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
       setFieldErrors({
         patientName: false,
         contactNumber: false,
+        email: false,
         date: false,
         startTime: false,
         endTime: false,
@@ -209,6 +247,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
       patientId: "",
       patientName: "",
       contactNumber: "",
+      email: "",
       date: "",
       startTime: "",
       endTime: "",
@@ -253,6 +292,24 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
                 className={fieldClass(fieldErrors.contactNumber)}
               />
             </div>
+            {/* Optional. Saved on the visit so the patient form starts with it. */}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="new-email" className={labelClass}>
+                Email
+              </label>
+              <input
+                id="new-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="Optional, e.g. jane@example.com"
+                maxLength={254}
+                value={formData.email}
+                onChange={handleChange}
+                className={fieldClass(fieldErrors.email)}
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -263,60 +320,25 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
               id="new-date"
               name="date"
               type="date"
+              min={todayString}
               value={formData.date}
               onChange={handleChange}
               className={fieldClass(fieldErrors.date)}
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="new-start-time" className={labelClass}>
-                Start time
-              </label>
-              <select
-                id="new-start-time"
-                name="startTime"
-                value={formData.startTime}
-                onChange={handleChange}
-                className={fieldClass(fieldErrors.startTime)}
-              >
-                <option value="">Select start time</option>
-                {START_TIME_OPTIONS.map((slot) => (
-                  <option
-                    key={slot.value}
-                    value={slot.value}
-                    disabled={isStartSlotTaken(slot.value, bookedRanges)}
-                  >
-                    {slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="new-end-time" className={labelClass}>
-                End time
-              </label>
-              <select
-                id="new-end-time"
-                name="endTime"
-                value={formData.endTime}
-                onChange={handleChange}
-                className={fieldClass(fieldErrors.endTime)}
-              >
-                <option value="">Select end time</option>
-                {END_TIME_OPTIONS.map((slot) => (
-                  <option
-                    key={slot.value}
-                    value={slot.value}
-                    disabled={isEndSlotTaken(slot.value, formData.startTime, bookedRanges)}
-                  >
-                    {slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <TimeSlotSelects
+            idPrefix="new"
+            date={formData.date}
+            weekHours={weekHours}
+            hoursFailed={hoursFailed}
+            startTime={formData.startTime}
+            endTime={formData.endTime}
+            bookedRanges={bookedRanges}
+            onChange={handleChange}
+            startError={fieldErrors.startTime}
+            endError={fieldErrors.endTime}
+          />
 
           {/* Services — tick all that apply */}
           <div className="flex flex-col gap-1.5">

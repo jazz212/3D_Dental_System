@@ -9,7 +9,10 @@ import {
   CalendarX,
   CircleCheck,
   Ellipsis,
+  Footprints,
+  UserPlus,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import CalendarView from "./CalendarView";
 import Link from "next/link";
 import { useState, useEffect, useRef } from "react";
@@ -18,8 +21,10 @@ import {
   fetchUpcomingVisits,
   deleteAppointment,
   changeAppointmentStatus,
+  databaseRuleMessage,
   STATUS_ACTION_FROM,
   STATUS_ALREADY_CHANGED_CODE,
+  VISIT_TYPE_LABELS,
 } from "@/lib/appointments";
 import {
   ALREADY_HANDLED_CODE,
@@ -27,13 +32,16 @@ import {
   fetchPendingRequests,
   translateRequestError,
 } from "@/lib/appointmentRequests";
-import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
+import { formatTime, getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
+import { isPatientArchived } from "@/lib/patients";
 import AddAppointmentPopup from "./AddAppointmentPopup";
+import AddWalkInPopup from "./AddWalkInPopup";
 import PendingRequests from "./PendingRequests";
 import ScheduleRequestPopup from "./ScheduleRequestPopup";
 import DeleteTreatmentPopup from "./DeleteTreatmentPopup";
 import AppointmentDetailsPopup from "./AppointmentDetailsPopup";
 import EditAppointmentPopup from "./EditAppointmentPopup";
+import TreatmentRecordPopup from "./TreatmentRecordPopup";
 import UpcomingVisits from "./UpcomingVisits";
 import Pagination from "./Pagination";
 import {
@@ -82,6 +90,7 @@ const ACTION_MENU_HEIGHT = 190;
 const ACTION_MENU_MIN_LEFT = 208 + 8;
 
 export default function Dashboard() {
+  const router = useRouter();
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -91,6 +100,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(false);
+  const [walkInOpen, setWalkInOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -103,6 +113,8 @@ export default function Dashboard() {
   const totalPages = Math.max(1, Math.ceil(totalAppointments / appointmentsPerPage));
   // "all" or one of the STATUS_LABELS keys.
   const [statusFilter, setStatusFilter] = useState("all");
+  // "all" or one of the VISIT_TYPE_LABELS keys.
+  const [visitTypeFilter, setVisitTypeFilter] = useState("all");
   // One of the TIMEFRAME_TABS values.
   const [timeframe, setTimeframe] = useState("upcoming");
   // { appointment, top, left, openUp } while a row's ⋯ menu is open.
@@ -122,6 +134,13 @@ export default function Dashboard() {
   // an "already changed" message straight away.
   const [statusActionError, setStatusActionError] = useState(null);
   const [statusChangingId, setStatusChangingId] = useState(null);
+  // The visit just marked completed, while the treatment record form for it
+  // is open. Marking a visit done and writing down what was done are one
+  // step for the dentist, so the form opens by itself.
+  const [completedVisit, setCompletedVisit] = useState(null);
+  // Shown instead of the form when the treatment can't be recorded here
+  // (the patient is archived, or the check failed).
+  const [completedNotice, setCompletedNotice] = useState(null);
   // Cancelled and no-show bookings still show in upcomingVisits, but those
   // patients aren't coming.
   const todayString = getLocalDateString(new Date());
@@ -148,6 +167,12 @@ export default function Dashboard() {
   const handleStatusFilterChange = (e) => {
     setLoading(true);
     setStatusFilter(e.target.value);
+    setCurrentPage(1);
+  };
+
+  const handleVisitTypeFilterChange = (e) => {
+    setLoading(true);
+    setVisitTypeFilter(e.target.value);
     setCurrentPage(1);
   };
 
@@ -255,6 +280,34 @@ export default function Dashboard() {
     }
   };
 
+  // After Mark Completed: open the treatment form for that visit. A visit
+  // with no patient yet goes to the intake form first, because patient
+  // records are only made there; intake then links the visit and opens the
+  // treatment form itself. An archived patient's treatment records are
+  // read-only, so they get a notice instead. Never throws: the status is
+  // already saved, so a failed check must not be reported as "status wasn't
+  // changed".
+  const openTreatmentFormForCompletedVisit = async (appointment) => {
+    if (!appointment.patient_id) {
+      router.push(registerPatientHref(appointment));
+      return;
+    }
+    try {
+      if (await isPatientArchived(appointment.patient_id)) {
+        setCompletedNotice(
+          `${appointment.patient_name}'s visit is marked completed. Their record is archived, so treatment can't be recorded until it is restored in Patient Records.`,
+        );
+        return;
+      }
+      setCompletedVisit(appointment);
+    } catch {
+      // Already logged in lib.
+      setCompletedNotice(
+        `${appointment.patient_name}'s visit is marked completed, but the treatment form couldn't be opened. Add the treatment from their patient record.`,
+      );
+    }
+  };
+
   const handleChangeStatus = async (appointment, newStatus) => {
     if (
       newStatus === "cancelled" &&
@@ -265,9 +318,13 @@ export default function Dashboard() {
 
     setStatusChangingId(appointment.id);
     setStatusActionError(null);
+    setCompletedNotice(null);
     try {
       await changeAppointmentStatus(appointment.id, newStatus);
       refreshAppointments();
+      if (newStatus === "completed") {
+        await openTreatmentFormForCompletedVisit(appointment);
+      }
     } catch (err) {
       if (err?.code === STATUS_ALREADY_CHANGED_CODE) {
         setStatusActionError(
@@ -275,7 +332,11 @@ export default function Dashboard() {
         );
         refreshAppointments();
       } else {
-        setStatusActionError("Status wasn't changed. Check your connection and try again.");
+        // A database rule (for example No Show before the start time) says
+        // why; anything else is a connection problem.
+        setStatusActionError(
+          databaseRuleMessage(err) || "Status wasn't changed. Check your connection and try again.",
+        );
       }
     } finally {
       setStatusChangingId(null);
@@ -300,6 +361,7 @@ export default function Dashboard() {
           statusFilter === "all" ? null : statusFilter,
           timeframe,
           todayString,
+          visitTypeFilter === "all" ? null : visitTypeFilter,
         );
         if (ignore) return;
         setAppointments(result.appointments);
@@ -318,7 +380,7 @@ export default function Dashboard() {
     return () => {
       ignore = true;
     };
-  }, [currentPage, statusFilter, timeframe, todayString, refreshKey]);
+  }, [currentPage, statusFilter, visitTypeFilter, timeframe, todayString, refreshKey]);
 
   useEffect(() => {
     let ignore = false;
@@ -371,6 +433,14 @@ export default function Dashboard() {
       <span className="font-semibold text-[#00685F]">Today</span>
     ) : (
       formatTableDate(appt.appointment_date, todayString)
+    );
+
+  // Bookings are the normal case, so only walk-ins get a tag next to the name.
+  const renderWalkInTag = (appt) =>
+    appt.visit_type === "walk_in" && (
+      <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 align-middle">
+        {VISIT_TYPE_LABELS.walk_in}
+      </span>
     );
 
   const renderStatusPill = (appt) => (
@@ -440,6 +510,16 @@ export default function Dashboard() {
             Add New Patient
           </Link>
 
+          {/* A patient at the desk right now: no date or time to pick */}
+          <button
+            type="button"
+            onClick={() => setWalkInOpen(true)}
+            className={`${secondaryButtonClass} flex items-center gap-2`}
+          >
+            <Footprints aria-hidden="true" className="w-4 h-4 text-[#00685F]" />
+            Add Walk-in
+          </button>
+
           <button
             type="button"
             onClick={() => setOpen(true)}
@@ -493,7 +573,7 @@ export default function Dashboard() {
         </div>
 
         <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <CalendarView />
+          <CalendarView refreshKey={refreshKey} onAppointmentClick={handleViewAppointment} />
         </div>
       </div>
 
@@ -546,6 +626,24 @@ export default function Dashboard() {
                 className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#00685F]"
               />
             </div>
+
+            {/* Booked vs walk-in, same look as the status filter */}
+            <div className="relative bg-gray-100 rounded-full p-1">
+              <select
+                value={visitTypeFilter}
+                onChange={handleVisitTypeFilterChange}
+                aria-label="Filter appointments by visit type"
+                className="appearance-none bg-white shadow-sm rounded-full pl-4 pr-9 py-1.5 pointer-coarse:min-h-11 text-base sm:text-sm font-medium text-[#00685F] cursor-pointer outline-none transition-shadow duration-150 hover:shadow focus-visible:ring-2 focus-visible:ring-[#00685F]/30"
+              >
+                <option value="all">All Visits</option>
+                <option value="booked">{VISIT_TYPE_LABELS.booked}</option>
+                <option value="walk_in">{VISIT_TYPE_LABELS.walk_in}</option>
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#00685F]"
+              />
+            </div>
           </div>
         </div>
 
@@ -557,6 +655,11 @@ export default function Dashboard() {
         {statusActionError && (
           <p className="mx-4 mb-3 text-sm text-red-600 bg-red-50 p-3 rounded">
             {statusActionError}
+          </p>
+        )}
+        {completedNotice && (
+          <p role="status" className="mx-4 mb-3 text-sm text-amber-800 bg-amber-50 p-3 rounded">
+            {completedNotice}
           </p>
         )}
 
@@ -573,7 +676,10 @@ export default function Dashboard() {
             appointments.map((appt) => (
               <li key={appt.id} className="flex flex-col gap-2 px-4 py-3">
                 <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 font-medium break-words">{appt.patient_name}</p>
+                  <p className="min-w-0 font-medium break-words">
+                    {appt.patient_name}
+                    {renderWalkInTag(appt)}
+                  </p>
                   <div className="shrink-0">{renderStatusPill(appt)}</div>
                 </div>
                 <p className="text-sm text-gray-600 tabular-nums">
@@ -619,6 +725,7 @@ export default function Dashboard() {
                   <tr key={appt.id} className="hover:bg-gray-50">
                     <td className={`${tableCellClass} font-medium`}>
                       {appt.patient_name}
+                      {renderWalkInTag(appt)}
                     </td>
                     <td className={`${tableCellClass} tabular-nums whitespace-nowrap`}>
                       {renderAppointmentDate(appt)}
@@ -672,14 +779,23 @@ export default function Dashboard() {
                 onClick={() => runMenuAction(() => handleChangeStatus(actionMenu.appointment, "completed"))}
               />
             )}
+          {/* No Show only once the start time has passed: before that the
+              patient simply hasn't arrived yet. */}
           {STATUS_ACTION_FROM.no_show.includes(actionMenu.appointment.status) &&
-            actionMenu.appointment.appointment_date <= todayString && (
+            hasVisitStarted(actionMenu.appointment, todayString) && (
               <MenuItem
                 icon={<UserX className="w-4 h-4" />}
                 label="Mark No Show"
                 onClick={() => runMenuAction(() => handleChangeStatus(actionMenu.appointment, "no_show"))}
               />
             )}
+          {canRegisterPatient(actionMenu.appointment, todayString) && (
+            <MenuItem
+              icon={<UserPlus className="w-4 h-4" />}
+              label="Register patient"
+              onClick={() => runMenuAction(() => router.push(registerPatientHref(actionMenu.appointment)))}
+            />
+          )}
           {STATUS_ACTION_FROM.cancelled.includes(actionMenu.appointment.status) && (
             <MenuItem
               icon={<CalendarX className="w-4 h-4" />}
@@ -700,6 +816,12 @@ export default function Dashboard() {
       {open && (
         <AddAppointmentPopup
           onClose={() => setOpen(false)}
+          onAppointmentAdded={refreshAppointments}
+        />
+      )}
+      {walkInOpen && (
+        <AddWalkInPopup
+          onClose={() => setWalkInOpen(false)}
           onAppointmentAdded={refreshAppointments}
         />
       )}
@@ -730,6 +852,14 @@ export default function Dashboard() {
           appointment={appointmentToEdit}
         />
       )}
+      {completedVisit && (
+        <TreatmentRecordPopup
+          patientId={completedVisit.patient_id}
+          visit={completedVisit}
+          onClose={() => setCompletedVisit(null)}
+          onSaved={() => {}}
+        />
+      )}
     </div>
   );
 }
@@ -751,6 +881,35 @@ function formatTableDate(dateString, todayString) {
     day: "numeric",
     year: sameYear ? undefined : "numeric",
   });
+}
+
+// True once the visit's start time has passed (local clock, which is the
+// clinic's). The database checks the same rule for No Show.
+function hasVisitStarted(appointment, todayString) {
+  if (appointment.appointment_date !== todayString) {
+    return appointment.appointment_date < todayString;
+  }
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  return timeToMinutes(appointment.start_time) <= nowMinutes;
+}
+
+// "Register patient" opens the patient form, filled in with what was typed at
+// booking, for a visit that has no patient record yet. Offered from the day
+// of a confirmed visit, so staff can hand the device to the patient when
+// they arrive, and after a completed visit whose intake was left unfinished
+// (which has no other way back to the form). Not before the visit's day: a
+// booking that is cancelled or missed must not leave a patient record behind.
+function canRegisterPatient(appointment, todayString) {
+  if (appointment.patient_id) return false;
+  if (appointment.status === "completed") return true;
+  return appointment.status === "confirmed" && appointment.appointment_date === todayString;
+}
+
+// The intake form for a visit that has no patient yet (see AddPatient's
+// visitId). Shared by Mark Completed and the "Register patient" menu item.
+function registerPatientHref(appointment) {
+  return `/dashboard/add-patient?visit=${appointment.id}`;
 }
 
 function MenuItem({ icon, label, onClick, danger = false }) {

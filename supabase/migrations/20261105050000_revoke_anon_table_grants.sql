@@ -19,3 +19,8 @@ begin;
 revoke all on all tables in schema public from anon;
 
 commit;
+
+-- Undo (run by hand if this migration has to be rolled back). Gives anon
+-- back Supabase's default full rights on every public table; RLS then is
+-- the only thing stopping visitors again:
+-- grant all on all tables in schema public to anon;

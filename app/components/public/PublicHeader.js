@@ -2,14 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
+import { Menu, Phone, X } from "lucide-react";
+import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import { outlineButtonClass, primaryButtonClass } from "./publicStyles";
 
+// Booking is not in this list: it is the filled button on the right, so it
+// reads as the main action rather than one more page.
 const navLinks = [
   { label: "Home", href: "/" },
   { label: "Services", href: "/services" },
   { label: "About Us", href: "/about-us" },
-  { label: "Book Appointment", href: "/appointments" },
+  { label: "Location", href: "/location" },
 ];
 
 // The current page's link stays underlined; the others grow an underline
@@ -39,18 +44,30 @@ export default function PublicHeader() {
   return (
     // Sticky so the menu (and Book Appointment) is always one tap away,
     // even deep in the Services list or the booking form.
-    <header className="sticky top-0 z-40 border-b border-gray-200 bg-white">
-      <div className="relative mx-auto flex max-w-7xl items-center justify-between px-5 py-3 sm:px-8 md:py-5">
+    <header className="paper sticky top-0 z-40 border-b border-[#E6DFCB]">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-6 px-5 py-3 sm:px-8">
+        {/* The clinic's logo is the link home. Its alt text names the clinic,
+            so screen readers still hear "ToothPeak Dental Clinic". */}
         <Link
           href="/"
-          className="inline-flex min-h-11 items-center text-xl font-bold text-[#1F4A3D] transition-colors duration-200 hover:text-[#163a2f]"
+          className="inline-flex shrink-0 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F4A3D]"
         >
-          ToothPeak
+          <Image
+            // A copy of the logo with its cream background made see-through
+            // (ToothPeakLogo.jpg is the original), so it sits on the paper
+            // header with no box around it.
+            src="/Logo/ToothPeakLogo-transparent.png"
+            alt="ToothPeak Dental Clinic"
+            width={1024}
+            height={426}
+            className="h-12 w-auto md:h-14"
+            priority
+          />
         </Link>
 
         <nav
           aria-label="Main"
-          className="hidden items-center gap-10 md:absolute md:left-1/2 md:flex md:-translate-x-1/2"
+          className="hidden items-center gap-8 md:flex md:flex-1 md:justify-center lg:gap-10"
         >
           {navLinks.map(({ label, href }) => {
             const isCurrent = pathname === href;
@@ -67,19 +84,42 @@ export default function PublicHeader() {
           })}
         </nav>
 
-        {/* Balances the logo's width so the centered nav stays centered */}
-        <div className="hidden md:block md:w-[130px]" />
+        {/* The phone number joins from lg, where there is room for it; on
+            smaller screens it is in the phone menu and on the home page. */}
+        <div className="hidden items-center gap-6 md:flex">
+          <a
+            href={CLINIC_PHONE_LINK}
+            className="hidden min-h-11 items-center gap-2 text-[15px] font-semibold whitespace-nowrap text-[#1F4A3D] transition-colors duration-200 hover:text-[#163A2F] lg:inline-flex"
+          >
+            <Phone className="h-4 w-4" aria-hidden="true" />
+            {CLINIC_PHONE}
+          </a>
+          <Link href="/appointments" className={primaryButtonClass + " whitespace-nowrap"}>
+            Book Appointment
+          </Link>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => setIsMenuOpen((previous) => !previous)}
-          aria-expanded={isMenuOpen}
-          aria-controls="phone-menu"
-          aria-label={isMenuOpen ? "Close menu" : "Open menu"}
-          className="-mr-2 flex h-11 w-11 items-center justify-center rounded-md text-[#1F4A3D] hover:bg-[#EDEFEE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F4A3D] md:hidden"
-        >
-          {isMenuOpen ? <X className="h-6 w-6" aria-hidden="true" /> : <Menu className="h-6 w-6" aria-hidden="true" />}
-        </button>
+        {/* Phones: a call button beside the menu, so calling the clinic is
+            one tap from any page. */}
+        <div className="-mr-2 flex items-center gap-1 md:hidden">
+          <a
+            href={CLINIC_PHONE_LINK}
+            aria-label={`Call ${CLINIC_PHONE}`}
+            className="flex h-11 w-11 items-center justify-center rounded-md text-[#1F4A3D] hover:bg-[#EDEFEE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F4A3D]"
+          >
+            <Phone className="h-5 w-5" aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={() => setIsMenuOpen((previous) => !previous)}
+            aria-expanded={isMenuOpen}
+            aria-controls="phone-menu"
+            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+            className="flex h-11 w-11 items-center justify-center rounded-md text-[#1F4A3D] hover:bg-[#EDEFEE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F4A3D]"
+          >
+            {isMenuOpen ? <X className="h-6 w-6" aria-hidden="true" /> : <Menu className="h-6 w-6" aria-hidden="true" />}
+          </button>
+        </div>
       </div>
 
       {isMenuOpen && (
@@ -90,18 +130,16 @@ export default function PublicHeader() {
 }
 
 // The phone menu: every page as a large tap target, with booking as the
-// one filled button so it stands out.
+// one filled button so it stands out, and calling right under it.
 function PhoneMenu({ pathname, onNavigate }) {
-  const pageLinks = navLinks.filter((link) => link.href !== "/appointments");
-
   return (
     <nav
       id="phone-menu"
       aria-label="Main"
-      className="border-t border-gray-200 bg-white px-5 pb-5 transition-opacity duration-200 ease-smooth starting:opacity-0 motion-reduce:transition-none md:hidden"
+      className="border-t border-[#E6DFCB] px-5 pb-5 transition-opacity duration-200 ease-smooth starting:opacity-0 motion-reduce:transition-none md:hidden"
     >
       <ul className="divide-y divide-gray-100">
-        {pageLinks.map(({ label, href }) => {
+        {navLinks.map(({ label, href }) => {
           const isCurrent = pathname === href;
           return (
             <li key={href}>
@@ -122,10 +160,14 @@ function PhoneMenu({ pathname, onNavigate }) {
       <Link
         href="/appointments"
         onClick={onNavigate}
-        className="mt-3 flex min-h-12 items-center justify-center rounded-md bg-[#1F4A3D] px-6 text-base font-semibold text-white hover:bg-[#163a2f]"
+        className={primaryButtonClass + " mt-3 w-full"}
       >
         Book Appointment
       </Link>
+      <a href={CLINIC_PHONE_LINK} className={outlineButtonClass + " mt-3 w-full"}>
+        <Phone className="h-4 w-4" aria-hidden="true" />
+        Call {CLINIC_PHONE}
+      </a>
     </nav>
   );
 }

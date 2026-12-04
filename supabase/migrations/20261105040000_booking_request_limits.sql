@@ -137,3 +137,9 @@ end;
 $function$;
 
 commit;
+
+-- Undo (run by hand if this migration has to be rolled back): re-run the
+-- submit_appointment_request statement from
+-- 20261105030000_booking_dates_manila_time.sql unchanged (no per-email or
+-- hourly limits, age taken as sent), then:
+-- drop index if exists public.idx_appointments_requester_email_created_at;

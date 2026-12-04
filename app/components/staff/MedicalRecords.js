@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
+  ClipboardList,
   Eye,
   Pencil,
   Plus,
@@ -17,6 +18,8 @@ import { formatStoredAge } from "@/lib/age";
 import { fetchPatientAppointments } from "@/lib/appointments";
 import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
 import { fetchPatientImages } from "@/lib/patientImages";
+import { fetchLatestConsent } from "@/lib/patientConsents";
+import { fetchDiagnosticTests } from "@/lib/diagnosticTests";
 import { buildPatientTimeline } from "@/lib/patientTimeline";
 import AddAppointmentPopup from "./AddAppointmentPopup";
 import AppointmentDetailsPopup from "./AppointmentDetailsPopup";
@@ -27,6 +30,8 @@ import {
   primaryButtonClass,
   rowActionButtonClass,
   secondaryButtonClass,
+  tableCellClass,
+  tableHeaderCellClass,
 } from "./staffStyles";
 import PhoneLink from "./PhoneLink";
 
@@ -166,6 +171,31 @@ function PatientRecordView({ record }) {
   const [isBooking, setIsBooking] = useState(false);
   const [appointmentToView, setAppointmentToView] = useState(null);
   const [appointmentToEdit, setAppointmentToEdit] = useState(null);
+  // Saved by the intake form's last two steps. Loaded together: both are
+  // shown as look-ups in the side column and a failure only hides them.
+  const [intakeExtras, setIntakeExtras] = useState({ consent: null, diagnosticTests: [] });
+  const [intakeExtrasState, setIntakeExtrasState] = useState("loading"); // loading | ready | error
+
+  useEffect(() => {
+    let ignore = false;
+    const loadIntakeExtras = async () => {
+      try {
+        const [consent, diagnosticTests] = await Promise.all([
+          fetchLatestConsent(patient.id),
+          fetchDiagnosticTests(patient.id),
+        ]);
+        if (ignore) return;
+        setIntakeExtras({ consent, diagnosticTests });
+        setIntakeExtrasState("ready");
+      } catch {
+        if (!ignore) setIntakeExtrasState("error");
+      }
+    };
+    loadIntakeExtras();
+    return () => {
+      ignore = true;
+    };
+  }, [patient.id]);
 
   useEffect(() => {
     let ignore = false;
@@ -221,7 +251,12 @@ function PatientRecordView({ record }) {
       <PatientHeader patient={patient} onBook={() => setIsBooking(true)} />
 
       <div className="mt-6 flex flex-col gap-4">
-        <MedicalStatus medicalHistory={medicalHistory} />
+        <MedicalStatus
+          patient={patient}
+          medicalHistory={medicalHistory}
+          consent={intakeExtras.consent}
+          consentState={intakeExtrasState}
+        />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
@@ -239,6 +274,10 @@ function PatientRecordView({ record }) {
           <div className="flex flex-col gap-4">
             <PersonalDetails patient={patient} />
             <DentalHistory medicalHistory={medicalHistory} />
+            <DiagnosticFindings
+              diagnosticTests={intakeExtras.diagnosticTests}
+              loadState={intakeExtrasState}
+            />
             <PatientImagingGallery
               patientId={patient.id}
               images={images}
@@ -322,6 +361,15 @@ function PatientHeader({ patient, onBook }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3 lg:justify-end">
+        {/* Shown for archived patients too, like 3D Chart: past treatment
+            and balances still need to be viewed. */}
+        <Link
+          href={`/dashboard/patient-records/${patient.id}/treatment-records`}
+          className={`${primaryButtonClass} flex shrink-0 items-center justify-center gap-2 hover:bg-[#004d45]`}
+        >
+          <ClipboardList className="h-4 w-4" aria-hidden="true" />
+          Treatment Records
+        </Link>
         {/* Shown for archived patients too: their chart can still be viewed.
             primaryButtonClass
             styles hover with "enabled:", which only works on buttons, so this
@@ -365,7 +413,7 @@ function describeAge(patient) {
 /* ---------- Medical status ---------- */
 // Allergies lead because the dentist must see them before treating, not
 // scroll to find them.
-function MedicalStatus({ medicalHistory }) {
+function MedicalStatus({ patient, medicalHistory, consent, consentState }) {
   const rows = medicalHistory
     ? [
         ["Medication", medicalHistory.takes_medication ? medicalHistory.medication_details || "Yes (not specified)" : "None reported"],
@@ -382,6 +430,117 @@ function MedicalStatus({ medicalHistory }) {
         <AllergyNotice medicalHistory={medicalHistory} />
         {rows.length > 0 && <DetailGrid rows={rows} />}
       </div>
+      <ConsentLine consent={consent} loadState={consentState} />
+    </Panel>
+  );
+}
+
+// Whether a signed consent is on file. Treatment without one is the
+// clinic's risk, so a missing consent is called out, not shown as a dash.
+function ConsentLine({ consent, loadState }) {
+  if (loadState === "loading") return null;
+  if (loadState === "error") {
+    return <p className="mt-4 text-sm text-gray-600">Consent status couldn&apos;t be loaded.</p>;
+  }
+  if (!consent) {
+    return (
+      <p className="mt-4 text-sm text-amber-900">
+        <span className="font-semibold">No signed consent on file.</span> It is the last step of
+        the intake form.
+      </p>
+    );
+  }
+  const details = [
+    `Signed ${formatDate(consent.signed_on)}`,
+    consent.witness_name ? `witness ${consent.witness_name}` : null,
+    consent.examined_by ? `examined by ${consent.examined_by}` : null,
+  ].filter(Boolean);
+  return (
+    <p className="mt-4 flex items-center gap-2 text-sm text-gray-700">
+      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00685F]" aria-hidden="true" />
+      <span>Consent on file: {details.join(", ")}.</span>
+    </p>
+  );
+}
+
+const DIAGNOSTIC_COLUMNS = [
+  ["tooth_number", "Tooth"],
+  ["mobility", "Mobility"],
+  ["palpation", "Palpation"],
+  ["percussion", "Percussion"],
+  ["hot_test", "Hot"],
+  ["cold_test", "Cold"],
+];
+
+// The newest Diagnostic Tests form: per-tooth results, then the dentist's
+// interpretation, diagnosis and plan. Older forms stay in the database; the
+// side column shows the one that matters now.
+function DiagnosticFindings({ diagnosticTests, loadState }) {
+  const latest = diagnosticTests[0];
+
+  if (loadState === "loading") {
+    return (
+      <Panel title="Diagnostic Tests">
+        <p className="text-sm text-gray-600">Loading...</p>
+      </Panel>
+    );
+  }
+  if (loadState === "error") {
+    return (
+      <Panel title="Diagnostic Tests">
+        <p className="text-sm text-gray-600">Diagnostic tests couldn&apos;t be loaded.</p>
+      </Panel>
+    );
+  }
+  if (!latest) {
+    return (
+      <Panel title="Diagnostic Tests">
+        <p className="text-sm text-gray-600">No diagnostic tests recorded yet.</p>
+      </Panel>
+    );
+  }
+
+  const results = latest.diagnostic_test_results;
+  // Numbered on their own lines, as they were typed in the form.
+  const numbered = (items) =>
+    items.length > 0 ? items.map((item, index) => `${index + 1}. ${item}`).join("\n") : null;
+
+  return (
+    <Panel title="Diagnostic Tests" subtitle={`Recorded ${formatDate(latest.created_at)}`}>
+      {results.length > 0 && (
+        <div className="-mx-5 mb-4 overflow-x-auto">
+          <table className="w-full min-w-[28rem] border-collapse text-sm">
+            <thead>
+              <tr>
+                {DIAGNOSTIC_COLUMNS.map(([key, label]) => (
+                  <th key={key} scope="col" className={`${tableHeaderCellClass} whitespace-nowrap`}>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {results.map((row) => (
+                <tr key={row.id}>
+                  {DIAGNOSTIC_COLUMNS.map(([key]) => (
+                    <td key={key} className={`${tableCellClass} whitespace-nowrap`}>
+                      {row[key] || "—"}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <DetailGrid
+        singleColumn
+        rows={[
+          ["Radiographic interpretation", latest.radiographic_interpretation],
+          ["Tentative diagnosis", numbered(latest.tentative_diagnosis)],
+          ["Recommended treatment plan", numbered(latest.treatment_plan)],
+        ]}
+      />
     </Panel>
   );
 }
@@ -397,10 +556,12 @@ function AllergyNotice({ medicalHistory }) {
     return (
       <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-        <p className="text-sm">
-          <span className="font-semibold">No medical history on file.</span> Ask
-          about allergies and medication before treatment.
-        </p>
+        <div className="flex flex-col gap-3 text-sm">
+          <p>
+            <span className="font-semibold">No medical history on file.</span> Ask
+            about allergies and medication before treatment.
+          </p>
+        </div>
       </div>
     );
   }

@@ -4,11 +4,15 @@ import { panelClass, rowActionButtonClass } from "./staffStyles";
 
 // The marks placed on the 3D chart, written out, so a finding can be read
 // (and removed) without hunting for it on the model.
-export default function FindingsList({ findings, onRemove }) {
+// isLoading: the date's chart is still on its way, so "None yet" would be
+// wrong; a loading line shows instead.
+export default function FindingsList({ findings, onRemove, isLoading = false }) {
   return (
     <section aria-label="Marked findings" className={`${panelClass} p-5`}>
       <h2 className="font-bold text-lg">Marked findings</h2>
-      {findings.length === 0 ? (
+      {isLoading ? (
+        <p className="mt-1 text-sm text-gray-600">Loading chart…</p>
+      ) : findings.length === 0 ? (
         <p className="mt-1 text-sm text-gray-600">None yet. Choose a finding, then click a tooth.</p>
       ) : (
         <ul className="mt-2 divide-y divide-gray-100">

@@ -41,3 +41,8 @@ commit;
 -- insert into public.staff_profiles (user_id, full_name, role)
 -- select id, 'Feliza Joy Taroy', 'dentist' from auth.users where email = 'dentist@example.com'
 -- on conflict (user_id) do update set full_name = excluded.full_name, role = excluded.role;
+
+-- Undo (run by hand if this migration has to be rolled back). Deletes every
+-- staff profile (name, role, avatar); the staff allowlist itself is untouched.
+-- drop table if exists public.staff_profiles;
+-- notify pgrst, 'reload schema';

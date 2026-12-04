@@ -1,16 +1,11 @@
 import { MapPin, Phone, Clock } from "lucide-react";
-import {
-  CLINIC_ADDRESS,
-  CLINIC_CLOSED_DAYS,
-  CLINIC_HOURS,
-  CLINIC_PHONE,
-  CLINIC_PHONE_LINK,
-} from "@/lib/clinicContact";
+import { CLINIC_ADDRESS, CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
+import ClinicHoursText from "./ClinicHoursText";
 
 export default function ClinicInfoCard() {
   return (
     <div className="rounded-2xl border border-[#E4E6E0] bg-[#EFF2EC] p-6">
-      <h3 className="mb-4 text-lg font-semibold text-[#1F4B3F]">Clinic Information</h3>
+      <h3 className="mb-4 text-lg font-semibold text-[#1F4A3D]">Clinic Information</h3>
 
       <SidebarItem icon={<MapPin className="h-4 w-4" />} label="Location">
         {CLINIC_ADDRESS}
@@ -23,9 +18,7 @@ export default function ClinicInfoCard() {
       </SidebarItem>
 
       <SidebarItem icon={<Clock className="h-4 w-4" />} label="Hours" last>
-        {CLINIC_HOURS}
-        <br />
-        {CLINIC_CLOSED_DAYS}
+        <ClinicHoursText />
       </SidebarItem>
     </div>
   );
@@ -34,9 +27,9 @@ export default function ClinicInfoCard() {
 function SidebarItem({ icon, label, children, last }) {
   return (
     <div className={last ? "flex gap-3" : "mb-5 flex gap-3"}>
-      <span className="mt-0.5 text-[#1F4B3F]">{icon}</span>
+      <span className="mt-0.5 text-[#1F4A3D]">{icon}</span>
       <div>
-        <p className="mb-1 font-medium text-[#1F4B3F]">{label}</p>
+        <p className="mb-1 font-medium text-[#1F4A3D]">{label}</p>
         <p className="text-sm leading-relaxed text-[#5B5F55]">{children}</p>
       </div>
     </div>

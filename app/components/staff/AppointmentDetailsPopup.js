@@ -1,5 +1,6 @@
 "use client";
 import { formatTime } from "@/lib/appointmentTimes";
+import { VISIT_TYPE_LABELS } from "@/lib/appointments";
 import Dialog, { dialogBodyClass, dialogFooterClass } from "./Dialog";
 import { secondaryButtonClass } from "./staffStyles";
 import PhoneLink from "./PhoneLink";
@@ -15,12 +16,15 @@ export default function AppointmentDetailsPopup({ onClose, appointment }) {
   const details = [
     { label: "Patient name", value: appointment.patient_name || "N/A" },
     { label: "Contact number", value: <PhoneLink number={appointment.contact_number} fallback="N/A" /> },
+    { label: "Email", value: appointment.email || "N/A" },
     { label: "Date", value: formatDate(appointment.appointment_date) },
     {
       label: "Time",
       value: `${formatTime(appointment.start_time)} – ${formatTime(appointment.end_time)}`,
     },
     { label: "Service", value: appointment.service || "N/A" },
+    // Rows saved before visit_type existed have none in memory; they were bookings.
+    { label: "Visit type", value: VISIT_TYPE_LABELS[appointment.visit_type] || "Booked" },
     { label: "Notes", value: appointment.notes || "No notes" },
   ];
 

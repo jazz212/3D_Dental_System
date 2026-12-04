@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { fetchBookedRanges } from "@/lib/appointments";
 import { formatStoredAge } from "@/lib/age";
+import PhoneLink from "./PhoneLink";
 import Dialog, { dialogBodyClass, dialogFooterClass } from "./Dialog";
 import {
   fieldClass,
@@ -15,12 +16,12 @@ import {
   translateRequestError,
 } from "@/lib/appointmentRequests";
 import {
-  START_TIME_OPTIONS,
-  END_TIME_OPTIONS,
   getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
 } from "@/lib/appointmentTimes";
+import { useClinicHours } from "@/lib/useClinicHours";
+import TimeSlotSelects from "./TimeSlotSelects";
 
 export default function ScheduleRequestPopup({ request, onClose, onRequestHandled }) {
   const todayString = getLocalDateString(new Date());
@@ -34,11 +35,17 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
   // date are ignored instead of reset inside the effect.
   const [booked, setBooked] = useState({ date: "", ranges: [] });
   const bookedRanges = booked.date === slot.date ? booked.ranges : [];
+  const { weekHours, hoursFailed } = useClinicHours();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   // The booking is saved but the email failed: keep the popup open with a
   // warning instead of closing, and stop it from being confirmed twice.
   const [emailFailed, setEmailFailed] = useState(false);
+  // The request matched an archived patient, who is active again. Kept open
+  // so staff see it instead of the archive changing silently.
+  const [patientReactivated, setPatientReactivated] = useState(false);
+  // Either notice means the booking is saved and only Close is left.
+  const isConfirmed = emailFailed || patientReactivated;
 
   useEffect(() => {
     if (!slot.date) return;
@@ -86,12 +93,13 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
     setSubmitting(true);
     setError(null);
     try {
-      const { emailSent } = await confirmAppointmentRequest(request, slot);
+      const { emailSent, patientReactivated } = await confirmAppointmentRequest(request, slot);
       onRequestHandled();
-      if (emailSent) {
+      if (emailSent && !patientReactivated) {
         onClose();
       } else {
-        setEmailFailed(true);
+        setEmailFailed(!emailSent);
+        setPatientReactivated(patientReactivated);
       }
     } catch (err) {
       setError(translateRequestError(err));
@@ -116,6 +124,12 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
                 ? ` · ${formatStoredAge(request.requester_date_of_birth, request.requester_age)}`
                 : ""}
             </p>
+            {request.requester_contact_number && (
+              <p>
+                <span className="font-medium text-gray-900">Mobile:</span>{" "}
+                <PhoneLink number={request.requester_contact_number} />
+              </p>
+            )}
             <p>
               <span className="font-medium text-gray-900">Reason:</span> {request.reason}
             </p>
@@ -144,57 +158,16 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="schedule-start-time" className={labelClass}>
-                Start time
-              </label>
-              <select
-                id="schedule-start-time"
-                name="startTime"
-                value={slot.startTime}
-                onChange={handleTimeChange}
-                disabled={!slot.date}
-                className={fieldClass()}
-              >
-                <option value="">Select start time</option>
-                {START_TIME_OPTIONS.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={isStartSlotTaken(option.value, bookedRanges)}
-                  >
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor="schedule-end-time" className={labelClass}>
-                End time
-              </label>
-              <select
-                id="schedule-end-time"
-                name="endTime"
-                value={slot.endTime}
-                onChange={handleTimeChange}
-                disabled={!slot.date}
-                className={fieldClass()}
-              >
-                <option value="">Select end time</option>
-                {END_TIME_OPTIONS.map((option) => (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={isEndSlotTaken(option.value, slot.startTime, bookedRanges)}
-                  >
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <TimeSlotSelects
+            idPrefix="schedule"
+            date={slot.date}
+            weekHours={weekHours}
+            hoursFailed={hoursFailed}
+            startTime={slot.startTime}
+            endTime={slot.endTime}
+            bookedRanges={bookedRanges}
+            onChange={handleTimeChange}
+          />
 
           {error && (
             <p role="alert" className="text-sm text-red-600 bg-red-50 p-3 rounded">
@@ -205,16 +178,24 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
           {emailFailed && (
             <p role="alert" className="text-sm text-amber-800 bg-amber-50 p-3 rounded">
               Confirmed, but the email couldn&apos;t be sent — contact the patient
-              directly at {request.requester_email}.
+              directly at {request.requester_email}
+              {request.requester_contact_number ? ` or ${request.requester_contact_number}` : ""}.
+            </p>
+          )}
+
+          {patientReactivated && (
+            <p role="status" className="text-sm text-gray-700 bg-[#F0FDFA] p-3 rounded">
+              Confirmed. {request.requester_full_name} was an archived patient, so their
+              record is active again.
             </p>
           )}
         </div>
 
         <div className={dialogFooterClass}>
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
-            {emailFailed ? "Close" : "Cancel"}
+            {isConfirmed ? "Close" : "Cancel"}
           </button>
-          {!emailFailed && (
+          {!isConfirmed && (
             <button type="submit" disabled={submitting} className={primaryButtonClass}>
               {submitting ? "Confirming..." : "Confirm appointment"}
             </button>

@@ -100,3 +100,8 @@ end;
 $function$;
 
 commit;
+
+-- Undo (run by hand if this migration has to be rolled back): re-run the
+-- submit_appointment_request statement from
+-- 20261105000000_allow_infant_ages.sql unchanged, which checks dates
+-- against the server's current_date instead of Manila's date.

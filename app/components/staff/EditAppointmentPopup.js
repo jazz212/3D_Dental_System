@@ -14,19 +14,31 @@ import {
   SERVICE_OPTIONS,
 } from "@/lib/appointments";
 import {
-  START_TIME_OPTIONS,
-  END_TIME_OPTIONS,
+  getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
   toSlotValue,
 } from "@/lib/appointmentTimes";
+import { useClinicHours } from "@/lib/useClinicHours";
+import { phoneNumberProblem } from "@/lib/phoneNumber";
+import { emailProblem } from "@/lib/emailAddress";
 import PatientPicker from "./PatientPicker";
+import TimeSlotSelects from "./TimeSlotSelects";
 
 export default function EditAppointment({ onClose, onSave, appointment }) {
+  // Past dates are greyed out, except that an appointment already in the past
+  // may keep its own date (e.g. fixing a typo in its notes). It still can't be
+  // moved to another past date.
+  const todayString = getLocalDateString(new Date());
+  const savedDate = appointment?.appointment_date || todayString;
+  const earliestDate = savedDate < todayString ? savedDate : todayString;
   const [formData, setFormData] = useState({
     patientId: appointment?.patient_id || "",
     patientName: appointment?.patient_name || "",
     contactNumber: appointment?.contact_number || "",
+    // Always sent back on save, so an email copied from an online request
+    // is kept unless staff change it.
+    email: appointment?.email || "",
     date: appointment?.appointment_date || "",
     startTime: toSlotValue(appointment?.start_time),
     endTime: toSlotValue(appointment?.end_time),
@@ -45,6 +57,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
   // picked date are ignored instead of reset inside the effect.
   const [booked, setBooked] = useState({ date: "", ranges: [] });
   const bookedRanges = booked.date === formData.date ? booked.ranges : [];
+  const { weekHours, hoursFailed } = useClinicHours();
 
   useEffect(() => {
     if (!formData.date) return;
@@ -65,6 +78,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
   const [fieldErrors, setFieldErrors] = useState({
     patientName: false,
     contactNumber: false,
+    email: false,
     date: false,
     startTime: false,
     endTime: false,
@@ -77,7 +91,13 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    // Times picked for one day may not exist on another (different hours,
+    // or a closed day), so moving the visit to a new date clears them.
+    if (name === "date" && value !== formData.date) {
+      setFormData((prev) => ({ ...prev, date: value, startTime: "", endTime: "" }));
+    } else {
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
     setFieldErrors((prev) => ({ ...prev, [name]: false }));
     setError(null);
     setSuccess(false);
@@ -95,8 +115,9 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
     setSuccess(false);
   };
 
-  // Same linking rules as the New appointment form: typing unlinks,
-  // choosing from the list links.
+  // Typing clears the picked patient and choosing from the list picks one.
+  // Unlike the New appointment form, saving with none picked keeps the
+  // visit's current patient (lib/appointments.js updateAppointment).
   const handlePatientNameTyped = (text) => {
     setFormData((prev) => ({ ...prev, patientName: text, patientId: "" }));
     setFieldErrors((prev) => ({ ...prev, patientName: false }));
@@ -106,12 +127,20 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
 
   // Relinking to another patient must bring their number, not keep the old
   // patient's; the existing number stays only when the patient has none on file.
+  // The same goes for the email, so a confirmation never reaches the old
+  // patient. The visit's saved email is only a fallback when it can't belong
+  // to someone else: the visit had no patient yet (e.g. an online request)
+  // or the same patient was picked again.
   const handlePatientSelected = (patient) => {
+    const savedEmailFitsPatient =
+      !appointment?.patient_id || appointment.patient_id === patient.id;
+    const fallbackEmail = savedEmailFitsPatient ? appointment?.email || "" : "";
     setFormData((prev) => ({
       ...prev,
       patientId: patient.id,
       patientName: patient.full_name,
       contactNumber: patient.contact_number || prev.contactNumber,
+      email: patient.email || fallbackEmail,
     }));
     setFieldErrors((prev) => ({ ...prev, patientName: false }));
   };
@@ -124,6 +153,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
     setFieldErrors({
       patientName: false,
       contactNumber: false,
+      email: false,
       date: false,
       startTime: false,
       endTime: false,
@@ -137,8 +167,25 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
       setFieldErrors((prev) => ({ ...prev, patientName: true }));
       isValid = false;
     }
+    const phoneProblem = phoneNumberProblem(formData.contactNumber);
+    if (phoneProblem) {
+      setFieldErrors((prev) => ({ ...prev, contactNumber: true }));
+      setError(phoneProblem);
+      isValid = false;
+    }
+    const emailCheck = emailProblem(formData.email);
+    if (emailCheck) {
+      setFieldErrors((prev) => ({ ...prev, email: true }));
+      setError(emailCheck);
+      isValid = false;
+    }
     if (!formData.date) {
       setFieldErrors((prev) => ({ ...prev, date: true }));
+      isValid = false;
+    }
+    else if (formData.date < earliestDate) {
+      setFieldErrors((prev) => ({ ...prev, date: true }));
+      setError("That date has already passed. Pick today or a later date.");
       isValid = false;
     }
     if (!formData.startTime) {
@@ -206,6 +253,11 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
                 onTypeName={handlePatientNameTyped}
                 onSelectPatient={handlePatientSelected}
                 inputClassName={fieldClass(fieldErrors.patientName)}
+                unlinkedHint={
+                  appointment?.patient_id
+                    ? "Stays on its current patient's record unless you pick someone else from the list."
+                    : undefined
+                }
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -224,6 +276,23 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
                 className={fieldClass(fieldErrors.contactNumber)}
               />
             </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="edit-email" className={labelClass}>
+                Email
+              </label>
+              <input
+                id="edit-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                placeholder="Optional, e.g. jane@example.com"
+                maxLength={254}
+                value={formData.email}
+                onChange={handleChange}
+                className={fieldClass(fieldErrors.email)}
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-1">
@@ -234,60 +303,25 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
               id="edit-date"
               name="date"
               type="date"
+              min={earliestDate}
               value={formData.date}
               onChange={handleChange}
               className={fieldClass(fieldErrors.date)}
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="edit-start-time" className={labelClass}>
-                Start time
-              </label>
-              <select
-                id="edit-start-time"
-                name="startTime"
-                value={formData.startTime}
-                onChange={handleChange}
-                className={fieldClass(fieldErrors.startTime)}
-              >
-                <option value="">Select start time</option>
-                {START_TIME_OPTIONS.map((slot) => (
-                  <option
-                    key={slot.value}
-                    value={slot.value}
-                    disabled={isStartSlotTaken(slot.value, bookedRanges)}
-                  >
-                    {slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="edit-end-time" className={labelClass}>
-                End time
-              </label>
-              <select
-                id="edit-end-time"
-                name="endTime"
-                value={formData.endTime}
-                onChange={handleChange}
-                className={fieldClass(fieldErrors.endTime)}
-              >
-                <option value="">Select end time</option>
-                {END_TIME_OPTIONS.map((slot) => (
-                  <option
-                    key={slot.value}
-                    value={slot.value}
-                    disabled={isEndSlotTaken(slot.value, formData.startTime, bookedRanges)}
-                  >
-                    {slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <TimeSlotSelects
+            idPrefix="edit"
+            date={formData.date}
+            weekHours={weekHours}
+            hoursFailed={hoursFailed}
+            startTime={formData.startTime}
+            endTime={formData.endTime}
+            bookedRanges={bookedRanges}
+            onChange={handleChange}
+            startError={fieldErrors.startTime}
+            endError={fieldErrors.endTime}
+          />
 
           {/* Services — tick all that apply */}
           <div className="flex flex-col gap-1.5">
