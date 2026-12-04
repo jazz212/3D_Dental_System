@@ -1,38 +1,24 @@
 // Emails a patient once staff have confirmed their appointment request.
 //
 // The browser sends only ids ({ requestId, bookingId }), never the email
-// address or message. The function looks those up itself as the signed-in
+// address or message. The route looks those up itself as the signed-in
 // staff member, so it can't be used to send arbitrary email to anyone.
-import { createClient } from "npm:@supabase/supabase-js@2";
+//
+// Sends through SMTP with nodemailer (Gmail by default). Set these in
+// .env.local and in the Vercel project settings:
+//   SMTP_USER  the sending address, e.g. toothpeak.clinic@gmail.com
+//   SMTP_PASS  a Gmail App Password (not the normal account password)
+//   SMTP_HOST  optional, defaults to smtp.gmail.com
+//   SMTP_PORT  optional, defaults to 465
+import { createClient } from "@supabase/supabase-js";
+import nodemailer from "nodemailer";
+import { describeError } from "@/lib/errorLogging";
 
-const FROM_ADDRESS = "ToothPeak Dental Clinic <onboarding@resend.dev>";
-
-// Lets the dashboard (a different origin) call this function from the browser.
-// Set the ALLOWED_ORIGIN secret to the site's address (e.g. https://example.com)
-// so other websites' browsers are told not to call it. When it isn't set, any
-// origin is allowed, as before; the caller must still be signed-in staff.
-const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// nodemailer needs Node's networking, not the Edge runtime.
+export const runtime = "nodejs";
 
 function jsonResponse(body, status) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-  });
-}
-
-// Logs only an error's message and code. A Supabase error's `details` can
-// repeat row values (such as the patient's email), which must stay out of
-// the function logs. Same rule as lib/errorLogging.js in the app.
-function describeError(error) {
-  if (!error) return String(error);
-  const parts = [error.message || String(error)];
-  if (error.code) parts.push(`code: ${error.code}`);
-  return parts.join(" | ");
+  return Response.json(body, { status });
 }
 
 // Sets the "sent" flag back to null after a send that didn't go out, so staff
@@ -111,18 +97,12 @@ function buildEmail(patientName, booking) {
   return { text, html };
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS_HEADERS });
-  }
-  if (req.method !== "POST") {
-    return jsonResponse({ error: "Use POST." }, 405);
-  }
-
+export async function POST(req) {
   try {
-    const resendApiKey = Deno.env.get("RESEND_API_KEY");
-    if (!resendApiKey) {
-      console.error("RESEND_API_KEY is not set. Add it with: supabase secrets set RESEND_API_KEY=...");
+    const smtpUser = process.env.SMTP_USER;
+    const smtpPass = process.env.SMTP_PASS;
+    if (!smtpUser || !smtpPass) {
+      console.error("SMTP_USER or SMTP_PASS is not set. Add them to .env.local and the Vercel project settings.");
       return jsonResponse({ error: "Email is not configured." }, 500);
     }
 
@@ -132,11 +112,14 @@ Deno.serve(async (req) => {
     }
 
     // Acts as the signed-in staff member, so the tables' RLS policies decide
-    // what this function can read.
+    // what this route can read.
     const supabase = createClient(
-      Deno.env.get("SUPABASE_URL"),
-      Deno.env.get("SUPABASE_ANON_KEY"),
-      { global: { headers: { Authorization: authHeader } } },
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      {
+        global: { headers: { Authorization: authHeader } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      },
     );
 
     const token = authHeader.replace("Bearer ", "");
@@ -151,7 +134,7 @@ Deno.serve(async (req) => {
     } catch {
       return jsonResponse({ error: "Send JSON: { requestId, bookingId }." }, 400);
     }
-    const { requestId, bookingId } = body;
+    const { requestId, bookingId } = body ?? {};
     if (!requestId || !bookingId) {
       return jsonResponse({ error: "Send JSON: { requestId, bookingId }." }, 400);
     }
@@ -204,48 +187,39 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "The confirmation email was already sent." }, 409);
     }
 
-    // The claim is already taken, so a send that throws (network down, Resend
-    // unreachable) must release it too; otherwise the outer catch would leave
-    // the request marked as emailed and nothing could resend it.
-    let resendResponse;
+    const port = Number(process.env.SMTP_PORT || 465);
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST || "smtp.gmail.com",
+      port,
+      secure: port === 465,
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+
+    // The claim is already taken, so a failed send must release it;
+    // otherwise the request would stay marked as emailed and nothing could
+    // resend it.
+    let info;
     try {
-      resendResponse = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: FROM_ADDRESS,
-          to: [request.requester_email],
-          subject: "Your ToothPeak appointment is confirmed",
-          text,
-          html,
-        }),
+      info = await transporter.sendMail({
+        from: `"ToothPeak Dental Clinic" <${smtpUser}>`,
+        to: request.requester_email,
+        subject: "Your ToothPeak appointment is confirmed",
+        text,
+        html,
       });
     } catch (sendError) {
-      console.error(`Could not reach Resend for request ${requestId}:`, describeError(sendError));
-      await releaseEmailClaim(supabase, requestId);
-      return jsonResponse({ error: "Unexpected error sending email." }, 500);
-    }
-
-    if (!resendResponse.ok) {
-      // Only the status is logged: Resend's error body can repeat the
-      // recipient's address.
+      // Only the error codes are logged: an SMTP error's message can repeat
+      // the recipient's address.
       console.error(
-        `Resend rejected the email for request ${requestId} with status ${resendResponse.status}. With onboarding@resend.dev you can only send to your own Resend account email until a domain is verified.`,
+        `SMTP send failed for request ${requestId} (code: ${sendError?.code ?? "unknown"}, SMTP status: ${sendError?.responseCode ?? "none"}). Check SMTP_USER/SMTP_PASS (Gmail needs an App Password).`,
       );
-      // Nothing was sent, so release the claim and let staff try again.
       await releaseEmailClaim(supabase, requestId);
       return jsonResponse({ error: "Email provider rejected the message." }, 502);
     }
 
-    // Resend accepted the email, so the claim stays even if its reply can't
-    // be read: releasing it here would let staff send the same email twice.
-    const resendResult = await resendResponse.json().catch(() => null);
-    return jsonResponse({ emailId: resendResult?.id ?? null }, 200);
+    return jsonResponse({ emailId: info?.messageId ?? null }, 200);
   } catch (error) {
-    console.error("send-appointment-confirmation failed unexpectedly:", error);
+    console.error("send-appointment-confirmation failed unexpectedly:", describeError(error));
     return jsonResponse({ error: "Unexpected error sending email." }, 500);
   }
-});
+}
