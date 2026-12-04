@@ -540,7 +540,14 @@ function trackToothClicks(canvas, camera, getShownTeeth, { onClick, onDoubleClic
     return hit ? toothNumberOf(hit.object) : null;
   };
 
+  // Only a left press (or a finger/pen tap, which also reports button 0) can
+  // mark a tooth. Right-drag moves the model, so a short right-click must not
+  // place a mark by accident.
   const handlePointerDown = (event) => {
+    if (event.button !== 0) {
+      pressStart = null;
+      return;
+    }
     pressStart = { x: event.clientX, y: event.clientY };
   };
 
