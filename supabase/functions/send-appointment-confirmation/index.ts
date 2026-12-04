@@ -8,8 +8,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const FROM_ADDRESS = "ToothPeak Dental Clinic <onboarding@resend.dev>";
 
 // Lets the dashboard (a different origin) call this function from the browser.
+// Set the ALLOWED_ORIGIN secret to the site's address (e.g. https://example.com)
+// so other websites' browsers are told not to call it. When it isn't set, any
+// origin is allowed, as before; the caller must still be signed-in staff.
+const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") || "*";
 const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };

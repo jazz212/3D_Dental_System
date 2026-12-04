@@ -22,6 +22,24 @@ const nextConfig = {
         source: "/models/bodyparts3d/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
+      // Basic browser protections on every page. Deliberately no full
+      // Content-Security-Policy for scripts/styles: Next.js inline scripts
+      // and the 3D viewer would break without nonces.
+      {
+        source: "/:path*",
+        headers: [
+          // Stops browsers guessing a file's type (e.g. running an upload as a script).
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          // Other sites only see our domain, not full page addresses with ids in them.
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // No other site may show our pages inside a frame (clickjacking).
+          // X-Frame-Options for old browsers, frame-ancestors for new ones.
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // The app never uses the camera, microphone or location.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        ],
+      },
     ];
   },
 };
