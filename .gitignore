@@ -47,3 +47,17 @@ supabase/.temp/
 /.impeccable/questions/
 /.impeccable/review/
 /.impeccable/hook.cache.json
+
+# AI assistant and design-tool files (Claude Code, Next.js agent notes,
+# Supabase MCP, superpowers, impeccable). They stay on our own PCs and
+# are kept off GitHub.
+CLAUDE.md
+AGENTS.md
+AUDIT_REPORT.md
+DESIGN.md
+PRODUCT.md
+.mcp.json
+.claude/
+.superpowers/
+.impeccable/
+docs/superpowers/
