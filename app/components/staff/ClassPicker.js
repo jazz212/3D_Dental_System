@@ -22,30 +22,96 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
     canMarkTooth(classOption, inspectedTooth, pickerGroupId) &&
     toothFindings.some((finding) => finding.classId === classOption.id && finding.conditionId === condition.id);
 
+  // Laid out as a strip above the model: sections side by side, each class a
+  // column with its red drawing on top and its blue one below, so every
+  // drawing is in view at once without making the page tall.
+  // The how-to line and colour key (ClassPickerHelp) are shown by the page
+  // in its header row, so the strip starts with the sections and its
+  // heading is for screen readers only.
+  // The strip is a container (@container): on a wide strip (@6xl, 72rem,
+  // enough for all four sections plus a readable bar) a double-clicked
+  // tooth's bar sits to the right of the sections, in room that is empty
+  // anyway; on a narrower strip it goes on a line above them. It switches
+  // on the strip's own width, not the screen's, because the sidebar open or
+  // closed changes how wide the strip is.
   return (
-    <section aria-label="Choose a finding" className={`${panelClass} p-5`}>
-      <h2 className="font-bold text-lg">Choose a finding</h2>
+    <section aria-label="Choose a finding" className={`${panelClass} @container px-3 py-2`}>
+      <h2 className="sr-only">Choose a finding</h2>
+      <div className="flex flex-col gap-2 @6xl:flex-row @6xl:items-start @6xl:gap-5">
+        {inspectedTooth !== null && (
+          <div className="min-w-0 @6xl:order-last @6xl:flex-1">
+            <InspectedToothBar toothNumber={inspectedTooth} toothFindings={toothFindings} onClose={onCloseInspection} />
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {PICKER_GROUPS.map((pickerGroup) => (
+            <PickerSection
+              key={pickerGroup.id}
+              pickerGroup={pickerGroup}
+              arch={arch}
+              selected={selected}
+              onSelect={onSelect}
+              isOnTooth={isOnTooth}
+              inspectedTooth={inspectedTooth}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// How to use the picker and which row is which. The page shows it in its
+// header row, next to the title, so the strip itself spends no height on it.
+export function ClassPickerHelp() {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {/* Starts with "Pick a drawing" because the strip's visible heading
+          ("Choose a finding") that this line used to follow is gone. Kept
+          short so title, line and key fit one row on a 1366px laptop. */}
       <p className="text-sm text-gray-600">
-        <span className="pointer-coarse:hidden">Then click a tooth. Hold Shift to mark several; Esc clears.</span>
-        <span className="hidden pointer-coarse:inline">Then tap a tooth.</span>
+        <span className="pointer-coarse:hidden">Pick a drawing, then a tooth. Hold Shift for several; Esc clears.</span>
+        <span className="hidden pointer-coarse:inline">Pick a drawing, then tap a tooth.</span>
       </p>
+      <ConditionLegend />
+    </div>
+  );
+}
 
-      {inspectedTooth !== null && (
-        <InspectedToothBar toothNumber={inspectedTooth} toothFindings={toothFindings} onClose={onCloseInspection} />
-      )}
-
-      <div className="mt-3 grid grid-cols-[1fr_auto_auto] items-center gap-x-2 text-sm">
-        <span className="font-medium text-gray-500">Class</span>
-        {CONDITIONS.map((condition) => (
-          <span key={condition.id} className="flex w-[4.5rem] flex-col items-center font-medium leading-tight">
-            <span style={{ color: condition.color }}>{condition.label}</span>
-            <span className="text-xs text-gray-500">{condition.localTerm}</span>
+// The strip has no row labels (they would not repeat when sections wrap to a
+// second line), so this key says which colour is which condition. No "top
+// row" / "bottom row" words: the drawings are red and blue themselves, so
+// the colour already says which row is which. Square swatches, to echo the
+// drawings' marks rather than look like status dots. The Filipino term stays
+// next to each clinical name, in grey.
+function ConditionLegend() {
+  return (
+    <p className="flex flex-wrap gap-x-4 text-sm text-gray-600">
+      {CONDITIONS.map((condition) => (
+        <span key={condition.id} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="h-3 w-3 rounded-[2px]" style={{ backgroundColor: condition.color }} />
+          <span>
+            <span className="font-medium" style={{ color: condition.color }}>{condition.label}</span> {condition.localTerm}
           </span>
-        ))}
+        </span>
+      ))}
+    </p>
+  );
+}
 
-        {PICKER_GROUPS.map((pickerGroup) => (
-          <PickerSection
-            key={pickerGroup.id}
+// A heading ("Premolars"), then one column per class in that section.
+function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
+  return (
+    <div role="group" aria-label={pickerGroup.label}>
+      <h3 className="pb-1 text-sm font-medium text-gray-600">{pickerGroup.label}</h3>
+      {/* flex-wrap: on a phone the six Front teeth columns are wider than
+          the strip, so they wrap instead of pushing the page sideways. */}
+      <div className="flex flex-wrap gap-1">
+        {pickerGroup.classIds.map((classId) => (
+          <FindingColumn
+            key={classId}
+            classOption={findClassOption(classId)}
             pickerGroup={pickerGroup}
             arch={arch}
             selected={selected}
@@ -55,30 +121,7 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
           />
         ))}
       </div>
-    </section>
-  );
-}
-
-// A heading ("Premolars"), then one row per class in that section.
-function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
-  return (
-    <>
-      <h3 className="col-span-3 mt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
-        {pickerGroup.label}
-      </h3>
-      {pickerGroup.classIds.map((classId) => (
-        <FindingRow
-          key={classId}
-          classOption={findClassOption(classId)}
-          pickerGroup={pickerGroup}
-          arch={arch}
-          selected={selected}
-          onSelect={onSelect}
-          isOnTooth={isOnTooth}
-          inspectedTooth={inspectedTooth}
-        />
-      ))}
-    </>
+    </div>
   );
 }
 
@@ -101,7 +144,7 @@ function InspectedToothBar({ toothNumber, toothFindings, onClose }) {
           .map((finding) => `${findClassOption(finding.classId).label} ${findCondition(finding.conditionId).label.toLowerCase()}`)
           .join(", ");
   return (
-    <div role="status" className="mt-3 flex items-start gap-2 rounded-lg bg-gray-50 p-3 text-sm">
+    <div role="status" className="flex w-full items-start gap-2 rounded-lg bg-gray-50 p-2 text-sm">
       <p className="flex-1">
         <span className="font-semibold">Tooth {toothNumber}:</span> {summary}
       </p>
@@ -112,30 +155,32 @@ function InspectedToothBar({ toothNumber, toothFindings, onClose }) {
   );
 }
 
-// One class: its name, then its red and blue drawings as buttons.
-function FindingRow({ classOption, pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
+// One class: its short name ("2 MD", full name on hover), then its red and
+// blue drawings as buttons, one above the other.
+function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
   return (
-    <>
-      <span className="border-t border-gray-100 py-1">{classOption.label}</span>
+    <div className="flex flex-col items-center gap-1">
+      <span title={classOption.label} className="text-sm font-medium text-gray-700">
+        {classOption.shortLabel}
+      </span>
       {CONDITIONS.map((condition) => (
-        <span key={condition.id} className="flex justify-center border-t border-gray-100 py-1">
-          <FindingButton
-            classOption={classOption}
-            condition={condition}
-            pickerGroup={pickerGroup}
-            isSelected={
-              selected?.classId === classOption.id &&
-              selected?.conditionId === condition.id &&
-              selected?.pickerGroupId === pickerGroup.id
-            }
-            isOnTooth={isOnTooth(classOption, condition, pickerGroup.id)}
-            inspectedTooth={inspectedTooth}
-            thumbnailFile={thumbnailFileFor(classOption, condition, pickerGroup, arch)}
-            onSelect={onSelect}
-          />
-        </span>
+        <FindingButton
+          key={condition.id}
+          classOption={classOption}
+          condition={condition}
+          pickerGroup={pickerGroup}
+          isSelected={
+            selected?.classId === classOption.id &&
+            selected?.conditionId === condition.id &&
+            selected?.pickerGroupId === pickerGroup.id
+          }
+          isOnTooth={isOnTooth(classOption, condition, pickerGroup.id)}
+          inspectedTooth={inspectedTooth}
+          thumbnailFile={thumbnailFileFor(classOption, condition, pickerGroup, arch)}
+          onSelect={onSelect}
+        />
       ))}
-    </>
+    </div>
   );
 }
 
@@ -150,9 +195,10 @@ function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTo
       type="button"
       onClick={() => onSelect({ classId: classOption.id, conditionId: condition.id, pickerGroupId: pickerGroup.id })}
       aria-label={label}
+      title={label}
       aria-pressed={isSelected}
       style={isOnTooth ? { backgroundColor: condition.hintColor } : undefined}
-      className={`relative h-14 w-[4.5rem] rounded-lg bg-white cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] ${
+      className={`relative h-11 w-14 rounded-lg bg-white cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] ${
         isSelected ? "ring-2 ring-offset-1 ring-gray-900" : "hover:bg-gray-100"
       }`}
     >
@@ -160,8 +206,8 @@ function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTo
         src={thumbnailFile}
         alt=""
         fill
-        sizes="72px"
-        className="object-contain p-1"
+        sizes="56px"
+        className="object-contain p-0.5"
       />
       {isOnTooth && (
         <span

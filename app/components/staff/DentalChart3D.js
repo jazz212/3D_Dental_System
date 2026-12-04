@@ -1,25 +1,55 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Maximize2, Minimize2, RotateCcw } from "lucide-react";
+import { ArrowLeft, CircleHelp, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { canMarkTooth, findClassOption, findCondition, markableTeethText } from "@/lib/cavityClasses";
 import { placeOnTooth } from "@/lib/toothFindings";
-import { panelClass, secondaryButtonClass } from "./staffStyles";
+import { fetchChartDates, fetchChartForDate, saveToothFindings } from "@/lib/dentalCharts";
+import { getLocalDateString } from "@/lib/appointmentTimes";
+import { panelClass, primaryButtonClass } from "./staffStyles";
 import useFullscreen from "./useFullscreen";
 import ToothModelViewer from "./ToothModelViewer";
-import ClassPicker from "./ClassPicker";
+import ClassPicker, { ClassPickerHelp } from "./ClassPicker";
 import FindingsList from "./FindingsList";
+import ChartDatePicker, { formatChartDate } from "./ChartDatePicker";
 
 // A patient's 3D dental chart: pick a finding (class + caries/restoration),
 // then click a tooth. The dentist's drawing for that class appears on it.
-// Findings live only on this page for now; they are not saved yet.
+// Each date has its own chart; every mark and removal is saved at once to
+// the chart of the date shown (lib/dentalCharts.js).
 export default function DentalChart3D({ patientId }) {
   const [arch, setArch] = useState("upper"); // which arch the model shows
   // { classId, conditionId, pickerGroupId }: pickerGroupId is the picker
   // section it was picked from (Molars, Premolars...), which decides the teeth.
   const [selectedFinding, setSelectedFinding] = useState(null);
+  // The date whose chart is shown ("YYYY-MM-DD"); it opens on today.
+  const [chartDate, setChartDate] = useState(() => getLocalDateString(new Date()));
+  const [chartDates, setChartDates] = useState([]); // dates with a saved chart, newest first
   const [findings, setFindings] = useState([]);
+  // The date the shown findings were saved on: chartDate itself, an earlier
+  // date when they are carried forward, or null when there is no chart yet.
+  const [savedDate, setSavedDate] = useState(null);
+  const [loadState, setLoadState] = useState("loading"); // loading | ready | error
+  const [saveState, setSaveState] = useState("idle"); // idle | saving | saved
+  // Saves that failed: { date, toothNumber, laterChangesDropped }. Shown
+  // until staff dismiss them, because the failed change is gone from the
+  // screen (the date is reloaded) and has to be made again by hand.
+  const [saveFailures, setSaveFailures] = useState([]);
+  // Bumped to load the shown date again (Retry, or after a failed save).
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // Saves waiting to be sent: { date, toothNumber, toothFindings }. Refs,
+  // not state, because the sending loop reads them between awaits and must
+  // see what was added meanwhile.
+  const saveQueueRef = useRef([]);
+  const isSendingRef = useRef(false);
+  // chartDate for the sending loop, which started on an older render.
+  const shownDateRef = useRef(chartDate);
+  // Each load gets a number; only the newest may set the page's state, so an
+  // answer that arrives late (after a date switch or a save) is dropped.
+  const latestLoadRef = useRef(0);
+  // Re-read on every render, so a page left open past midnight moves on.
+  const today = getLocalDateString(new Date());
   // A note about the last click, or null. tone "warning": it didn't add a
   // mark (class 2 on a front tooth, already marked). tone "info": it changed
   // what the tooth has (merged or replaced).
@@ -45,9 +75,10 @@ export default function DentalChart3D({ patientId }) {
   }, []);
 
   // Pressing anywhere outside the 3D window, or Esc, clears the selection.
-  // The picker and the Upper / Lower / Both switch are marked
-  // data-keeps-selection, because choosing a finding or switching arches
-  // before clicking a tooth must keep working.
+  // The picker (with its help line in the header) and the 3D window, which
+  // holds the Upper / Lower / Both switch, Reset view and Full screen, are
+  // marked data-keeps-selection, because choosing a finding, switching
+  // arches or resetting the view before clicking a tooth must keep working.
   useEffect(() => {
     const clearIfOutside = (event) => {
       if (!event.target.closest("[data-keeps-selection]")) clearSelection();
@@ -63,12 +94,131 @@ export default function DentalChart3D({ patientId }) {
     };
   }, [clearSelection]);
 
+  // Loads the shown date's chart and the list of saved dates. Whoever
+  // changes chartDate or loadAttempt has already cleared the findings and
+  // set "loading", so nothing old is shown or clickable meanwhile.
+  useEffect(() => {
+    // While saves are still being sent, the database may not have them yet,
+    // and a later date copies its chart from earlier dates: loading now
+    // could show (and let staff mark on) a chart without those saves. So
+    // the date stays "loading" (clicks are ignored) and sendQueuedSaves
+    // loads it once the queue is empty.
+    if (isSendingRef.current) return;
+    const loadNumber = latestLoadRef.current + 1;
+    latestLoadRef.current = loadNumber;
+    const isNewestLoad = () => latestLoadRef.current === loadNumber;
+
+    const loadChart = async () => {
+      try {
+        const [chart, dates] = await Promise.all([
+          fetchChartForDate(patientId, chartDate),
+          fetchChartDates(patientId),
+        ]);
+        if (!isNewestLoad()) return;
+        setFindings(chart.findings);
+        setSavedDate(chart.savedDate);
+        setChartDates(dates);
+        setLoadState("ready");
+      } catch {
+        // lib/dentalCharts.js has logged it; the page offers Retry.
+        if (isNewestLoad()) setLoadState("error");
+      }
+    };
+    loadChart();
+  }, [patientId, chartDate, loadAttempt]);
+
+  const reloadChart = () => {
+    setFindings([]);
+    setLoadState("loading");
+    setLoadAttempt((count) => count + 1);
+  };
+
+  // A new date shows that date's chart; the inspected tooth and the note
+  // belonged to the old one. The chosen drawing stays, to mark on the new
+  // date straight away. Empty (a half-typed date) and dates after today are
+  // ignored: the input's max doesn't stop typing them, and the database
+  // refuses charts dated after today anyway.
+  const changeChartDate = (newDate) => {
+    if (!newDate || newDate > today || newDate === chartDate) return;
+    shownDateRef.current = newDate;
+    setChartDate(newDate);
+    setFindings([]);
+    setSavedDate(null);
+    setLoadState("loading");
+    setInspectedTooth(null);
+    setNotice(null);
+    // A save still on its way for the old date keeps "Saving…" up until it ends.
+    if (!isSendingRef.current) setSaveState("idle");
+  };
+
+  // The screen already shows the tooth's new findings; this sends them.
+  const queueSave = (toothNumber, toothFindings) => {
+    saveQueueRef.current.push({ date: chartDate, toothNumber, toothFindings });
+    setSaveState("saving");
+    if (!isSendingRef.current) sendQueuedSaves();
+  };
+
+  // Sends the queued saves one at a time, in click order, so an older save
+  // can never land after a newer one. When the queue is empty, the shown
+  // date's findings become what the database returned last (the database is
+  // the truth). A save for a date that is no longer shown never touches the
+  // shown findings.
+  const sendQueuedSaves = async () => {
+    isSendingRef.current = true;
+    const newestChartByDate = new Map();
+    let hadFailure = false;
+
+    while (saveQueueRef.current.length > 0) {
+      const save = saveQueueRef.current.shift();
+      try {
+        const chart = await saveToothFindings(patientId, save.date, save.toothNumber, save.toothFindings);
+        newestChartByDate.set(save.date, chart);
+        setChartDates((previous) => withChartDate(previous, save.date));
+      } catch {
+        // lib/dentalCharts.js has logged it. The date's later saves were
+        // worked out from a screen that included this failed one, so they
+        // are dropped too. reloadChart blanks the date and stops clicks
+        // now; its load runs when the queue is empty (see below).
+        hadFailure = true;
+        newestChartByDate.delete(save.date);
+        const queuedBefore = saveQueueRef.current.length;
+        saveQueueRef.current = saveQueueRef.current.filter((queued) => queued.date !== save.date);
+        const laterChangesDropped = saveQueueRef.current.length < queuedBefore;
+        setSaveFailures((previous) => [
+          ...previous,
+          { date: save.date, toothNumber: save.toothNumber, laterChangesDropped },
+        ]);
+        if (save.date === shownDateRef.current) reloadChart();
+      }
+    }
+    isSendingRef.current = false;
+
+    const shownChart = newestChartByDate.get(shownDateRef.current);
+    if (shownChart) {
+      // Safety net: loads wait while saves are sent (see the load effect),
+      // so none should be on its way now. If one ever were, it could have
+      // been read before these saves, so it is marked out of date.
+      latestLoadRef.current += 1;
+      setFindings(shownChart);
+      setSavedDate(shownDateRef.current);
+      setLoadState("ready");
+    } else {
+      // No answer for the shown date: the date was changed while saving (its
+      // load waited, see the load effect) or its save failed. Either way it
+      // is loaded now, with every save in the database.
+      reloadChart();
+    }
+    // After a failure the failure message speaks instead; "Saved" would
+    // suggest everything was kept.
+    setSaveState(hadFailure ? "idle" : "saved");
+  };
+
   // A click on a tooth places the chosen finding, then un-chooses it so the
   // tint goes away. Shift-click keeps it chosen, to mark several teeth in a
   // row. A tooth that can't take the class keeps the choice, so a right
-  // tooth can be clicked next.
+  // tooth can be clicked next. Ignored until the date's chart has loaded.
   const addFindingOn = (toothNumber, { keepChoice = false } = {}) => {
-    if (!selectedFinding) return;
+    if (loadState !== "ready" || !selectedFinding) return;
     const classOption = findClassOption(selectedFinding.classId);
     const { pickerGroupId } = selectedFinding;
     if (!canMarkTooth(classOption, toothNumber, pickerGroupId)) {
@@ -102,6 +252,7 @@ export default function DentalChart3D({ patientId }) {
       return { id: kept ? kept.id : crypto.randomUUID(), toothNumber, ...finding };
     });
     setFindings((previous) => replaceToothFindings(previous, toothNumber, withIds));
+    queueSave(toothNumber, nextToothFindings);
     return change === "combined"
       ? { tone: "info", text: `Tooth ${toothNumber} now has ${describeFindings(nextToothFindings)}.` }
       : null;
@@ -118,113 +269,278 @@ export default function DentalChart3D({ patientId }) {
     );
   };
 
+  // A save replaces a whole tooth, so the tooth's other findings are sent.
   const removeFinding = (findingId) => {
+    const removed = findings.find((finding) => finding.id === findingId);
+    if (!removed) return;
+    const nextToothFindings = findings.filter(
+      (finding) => finding.toothNumber === removed.toothNumber && finding.id !== findingId
+    );
     setFindings((previous) => previous.filter((finding) => finding.id !== findingId));
+    queueSave(removed.toothNumber, nextToothFindings);
   };
 
+  // On lg screens the page is one column as tall as the screen: header row,
+  // picker strip, then the model takes whatever height is left (flex-1), so
+  // it is as big as the screen allows whatever the strip's height is. The
+  // model's controls (with the gesture help behind a button) sit on the
+  // model itself and the licence line under the findings list, so no row of
+  // the page is spent on them. The model keeps 16rem at least:
+  // low enough that a 1366x768 laptop's browser window (about 650px tall)
+  // never scrolls, even with a tooth's findings bar shown in the strip, yet
+  // still tall enough to turn and click a whole arch.
+  // Below lg the parts stack and the page scrolls, so heights come from the
+  // screen there.
   return (
-    <div className="bg-white w-full p-4 pt-2 pb-8">
-      <Link
-        href={`/dashboard/patient-records/${patientId}`}
-        className="inline-flex items-center gap-1 pointer-coarse:min-h-11 rounded text-sm text-gray-600 hover:text-[#00685F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F]"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Back to patient record
-      </Link>
-
-      <div className="mt-4">
-        <h1 className="text-3xl sm:text-4xl font-bold">3D Chart</h1>
-        <p className="text-gray-500">Mark caries and restorations on each tooth.</p>
-      </div>
-
-      {/* The workspace goes full screen as a whole. Inside, the model column
-          stays in view (sticky) while the picker scrolls, so a finding low
-          in the list never means scrolling back up to reach the teeth. */}
+    <div className="flex w-full flex-col bg-white p-4 pt-2 lg:h-full">
+      {/* The workspace goes full screen as a whole, so the switch, the
+          buttons and the picker stay in reach there. The browser makes the
+          full-screen element as tall as the screen, so the same flex column
+          fills it. */}
       <div
         ref={workspaceRef}
-        className={`mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-3 ${
-          isFullscreen ? "overflow-y-auto bg-white p-4" : ""
-        }`}
+        className={`flex flex-col gap-2 lg:flex-1 ${isFullscreen ? "overflow-y-auto bg-white p-4" : ""}`}
       >
-        <div className="sticky top-0 z-10 min-w-0 bg-white pb-2 lg:col-span-2">
-          <div data-keeps-selection className="flex flex-wrap items-center justify-between gap-2">
-            <ArchSwitch arch={arch} onChange={setArch} />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setViewResets((count) => count + 1)}
-                className={`${toolbarButtonClass} flex items-center gap-2 text-sm`}
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">Reset view</span>
-              </button>
-              {canFullscreen && <FullscreenButton isFullscreen={isFullscreen} onToggle={toggleFullscreen} />}
+        {/* One row instead of a back link, big title and description on
+            lines of their own, so the model gets that height. The picker's
+            how-to and colour key use the row's free right side, so the strip
+            below needs no heading line; on a narrow screen they wrap under
+            the title. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="flex items-center gap-3">
+            {/* Hidden in full screen, which is only for marking teeth; the
+                way out there is Exit full screen (or Esc). */}
+            {!isFullscreen && (
+              <>
+                <Link
+                  href={`/dashboard/patient-records/${patientId}`}
+                  aria-label="Back to patient record"
+                  className="inline-flex items-center gap-1 pointer-coarse:min-h-11 rounded text-sm text-gray-600 hover:text-[#00685F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F]"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  Patient record
+                </Link>
+                <span aria-hidden="true" className="h-5 w-px bg-gray-200" />
+              </>
+            )}
+            <h1 className="text-xl font-bold text-gray-900">3D Chart</h1>
+          </div>
+          {/* Part of the picker, so pressing it keeps the chosen drawing,
+              as it did inside the strip. */}
+          <div data-keeps-selection>
+            <ClassPickerHelp />
+          </div>
+        </div>
+
+        <div data-keeps-selection className="min-w-0">
+          <ClassPicker
+            selected={selectedFinding}
+            onSelect={chooseFinding}
+            inspectedTooth={inspectedTooth}
+            toothFindings={inspectedToothFindings}
+            onCloseInspection={() => setInspectedTooth(null)}
+            arch={arch}
+          />
+        </div>
+
+        {/* The notice and findings list sit beside the model from lg. */}
+        <div className="grid grid-cols-1 gap-4 lg:flex-1 lg:grid-cols-3">
+          <div className="sticky top-0 z-10 flex min-w-0 flex-col bg-white pb-2 lg:col-span-2 lg:pb-0">
+            <section
+              data-keeps-selection
+              aria-label="3D dental chart"
+              className={`${panelClass} relative overflow-hidden lg:min-h-64 lg:flex-1 ${
+                isFullscreen ? "h-[55dvh] lg:h-auto" : "h-[40dvh] lg:h-auto"
+              }`}
+            >
+              {/* Absolute, so the canvas's own drawing size never counts
+                  towards the section's height: only flex-1 and the floor
+                  above decide it, and a canvas sized on a taller window
+                  can't hold the page open. */}
+              <div className="absolute inset-0">
+                <ToothModelViewer
+                  arch={arch}
+                  findings={findings}
+                  selectedFinding={selectedFinding}
+                  resetKey={`${viewResets}-${isFullscreen}`}
+                  onToothClick={addFindingOn}
+                  onToothDoubleClick={setInspectedTooth}
+                />
+              </div>
+              <ModelControls
+                arch={arch}
+                onArchChange={setArch}
+                onResetView={() => setViewResets((count) => count + 1)}
+                canFullscreen={canFullscreen}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={toggleFullscreen}
+              />
+            </section>
+          </div>
+
+          {/* From lg the column is absolute, so it doesn't count towards
+              the row's height: a long list then never makes the model
+              taller or the page scroll. Only the notice and list scroll
+              (flex-1); the date stays at the column's top and the licence
+              line at its bottom, so both are always in view. Below lg it
+              simply follows the list.
+              The date sits here rather than in the header row: on a 1366px
+              laptop that row has no room left beside the picker help, and
+              here the "carried forward" note is next to both the date and
+              the findings it describes. data-keeps-selection: changing the
+              date keeps the chosen drawing. */}
+          <div className="min-w-0 lg:relative">
+            <div className="flex flex-col gap-4 lg:absolute lg:inset-0">
+              <div data-keeps-selection className="flex flex-col gap-2">
+                <ChartDatePicker date={chartDate} chartDates={chartDates} maxDate={today} onChange={changeChartDate} />
+                {/* min-h-5 keeps the row's height when the status comes
+                    and goes, so the list below doesn't jump on each save. */}
+                <div className="flex min-h-5 items-start justify-between gap-3 text-sm">
+                  {loadState === "ready" && <ChartSourceNote chartDate={chartDate} savedDate={savedDate} />}
+                  <SaveStatus saveState={saveState} />
+                </div>
+                {saveFailures.length > 0 && (
+                  <SaveFailureMessage failures={saveFailures} onDismiss={() => setSaveFailures([])} />
+                )}
+              </div>
+              <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                {notice && <Notice tone={notice.tone} text={notice.text} />}
+                {loadState === "error" ? (
+                  <ChartLoadError onRetry={reloadChart} />
+                ) : (
+                  <FindingsList findings={findings} onRemove={removeFinding} isLoading={loadState === "loading"} />
+                )}
+              </div>
+              <LicenceCredit />
             </div>
           </div>
-          <section
-            data-keeps-selection
-            aria-label="3D dental chart"
-            className={`${panelClass} mt-2 overflow-hidden ${
-              isFullscreen ? "h-[55dvh] lg:h-[calc(100dvh-7.5rem)]" : "h-[40dvh] lg:h-[calc(100dvh-17rem)] lg:min-h-96"
-            }`}
-          >
-            <ToothModelViewer
-              arch={arch}
-              findings={findings}
-              selectedFinding={selectedFinding}
-              resetKey={`${viewResets}-${isFullscreen}`}
-              onToothClick={addFindingOn}
-              onToothDoubleClick={setInspectedTooth}
-            />
-          </section>
-          <GestureHint />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <div data-keeps-selection>
-            <ClassPicker
-              selected={selectedFinding}
-              onSelect={chooseFinding}
-              inspectedTooth={inspectedTooth}
-              toothFindings={inspectedToothFindings}
-              onCloseInspection={() => setInspectedTooth(null)}
-              arch={arch}
-            />
-          </div>
-          {notice && <Notice tone={notice.tone} text={notice.text} />}
-          <FindingsList findings={findings} onRemove={removeFinding} />
         </div>
       </div>
-
-      {/* Required by the model's licence (CC BY-SA 2.1 JP). */}
-      <p className="mt-6 text-xs text-gray-500">
-        3D teeth: BodyParts3D, © The Database Center for Life Science, licensed
-        under{" "}
-        <a
-          href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en"
-          className="underline underline-offset-2 hover:text-[#00685F]"
-          target="_blank"
-          rel="noreferrer"
-        >
-          CC Attribution-Share Alike 2.1 Japan
-        </a>
-        .
-      </p>
     </div>
   );
 }
 
-// How to move the model, for mouse or for touch (whichever this screen has).
-function GestureHint() {
+// Required by the model's licence (CC BY-SA 2.1 JP), so it is always on the
+// page. Meta text, so text-xs is allowed (DESIGN.md, Readable Floor Rule);
+// gray-500 on white is about 4.8:1.
+function LicenceCredit() {
   return (
-    <p className="mt-2 text-sm text-gray-600">
-      <span className="pointer-coarse:hidden">
-        Drag to turn · Space + drag to move · Scroll to zoom · Double-click a tooth to see what it has
-      </span>
-      <span className="hidden pointer-coarse:inline">
-        Drag to turn · Pinch to zoom · Two fingers to move · Double-tap a tooth to see what it has
-      </span>
+    <p className="text-xs text-gray-500">
+      3D teeth: BodyParts3D, © The Database Center for Life Science, licensed
+      under{" "}
+      <a
+        href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en"
+        className="rounded-sm underline underline-offset-2 hover:text-[#00685F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F]"
+        target="_blank"
+        rel="noreferrer"
+      >
+        CC Attribution-Share Alike 2.1 Japan
+      </a>
+      .
     </p>
+  );
+}
+
+// The controls sit over the canvas, which must still get every drag and
+// click around them. So the row ignores the pointer (pointer-events-none)
+// and only the controls take it back (pointer-events-auto).
+// Arch switch top-left; gesture help, Reset view and Full screen top-right.
+// White with a grey border so they read over the grey canvas and the teeth;
+// no shadow (DESIGN.md, Flat Staff Rule).
+function ModelControls({ arch, onArchChange, onResetView, canFullscreen, isFullscreen, onToggleFullscreen }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap items-start justify-between gap-2">
+      <div className="pointer-events-auto">
+        <ArchSwitch arch={arch} onChange={onArchChange} />
+      </div>
+      {/* ml-auto: on a phone the buttons wrap under the switch and stay on
+          the right. relative: the help panel hangs from this group's right
+          edge, so it never runs off a narrow model. */}
+      <div className="pointer-events-auto relative ml-auto flex gap-2">
+        <GestureHelp />
+        <ModelIconButton label="Reset view" Icon={RotateCcw} onClick={onResetView} />
+        {canFullscreen && (
+          <ModelIconButton
+            label={isFullscreen ? "Exit full screen" : "Full screen"}
+            Icon={isFullscreen ? Minimize2 : Maximize2}
+            onClick={onToggleFullscreen}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Icon-only, so the label is given to screen readers (aria-label) and shown
+// on hover (title). 36px square, 44px on touch screens.
+// isExpanded / controlsId: only for a button that opens a panel.
+function ModelIconButton({ label, Icon, onClick, isExpanded, controlsId }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      aria-expanded={isExpanded}
+      aria-controls={controlsId}
+      className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-700 cursor-pointer transition-colors duration-150 ease-smooth hover:bg-gray-50 hover:text-[#00685F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] pointer-coarse:h-11 pointer-coarse:w-11"
+    >
+      <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+    </button>
+  );
+}
+
+// How to move the model, behind a "?" button so the hint doesn't sit on the
+// teeth all the time. Closed by default; the button or Esc closes it. The
+// panel hangs under the button group (ModelControls positions it), inside
+// the model section, so opening it keeps the chosen drawing
+// (data-keeps-selection).
+function GestureHelp() {
+  const [isOpen, setIsOpen] = useState(false);
+  const panelId = useId();
+
+  // Listens only while open. The page's own Esc handler also clears the
+  // chosen drawing; both happening on one Esc is fine.
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [isOpen]);
+
+  return (
+    <>
+      <ModelIconButton
+        label="How to move the model"
+        Icon={CircleHelp}
+        onClick={() => setIsOpen((wasOpen) => !wasOpen)}
+        isExpanded={isOpen}
+        controlsId={panelId}
+      />
+      {/* Kept in the page while closed (hidden), so aria-controls always
+          points at it. The mouse or touch list shows, whichever this screen
+          has. */}
+      <div
+        id={panelId}
+        hidden={!isOpen}
+        className="absolute right-0 top-full mt-2 w-max max-w-72 rounded-lg border border-gray-300 bg-white p-3 text-sm text-gray-700"
+      >
+        <ul className="space-y-1 pointer-coarse:hidden">
+          <li>Drag to turn</li>
+          <li>Right-drag to move</li>
+          <li>Scroll to zoom</li>
+          <li>Double-click a tooth to see what it has</li>
+        </ul>
+        <ul className="hidden space-y-1 pointer-coarse:block">
+          <li>Drag to turn</li>
+          <li>Two fingers to move</li>
+          <li>Pinch to zoom</li>
+          <li>Double-tap a tooth to see what it has</li>
+        </ul>
+      </div>
+    </>
   );
 }
 
@@ -243,19 +559,71 @@ function Notice({ tone, text }) {
   );
 }
 
-// Toolbar buttons are icon-only below sm, so the switch and both buttons fit
-// on one line on a phone (the label stays for screen readers); square
-// padding keeps the icon-only button a 44px touch target.
-const toolbarButtonClass = `${secondaryButtonClass} px-3 sm:px-4 pointer-coarse:min-w-11 justify-center`;
+// Says where the shown findings come from when the date has no chart of its
+// own yet: the newest earlier chart, or nothing at all. Nothing is said when
+// the date has its own chart.
+function ChartSourceNote({ chartDate, savedDate }) {
+  if (savedDate === chartDate) return null;
+  const text =
+    savedDate === null
+      ? "No chart before this date."
+      : `Carried forward from ${formatChartDate(savedDate)}. Saved for this date when you change something.`;
+  return <p className="text-gray-600">{text}</p>;
+}
 
-function FullscreenButton({ isFullscreen, onToggle }) {
-  const Icon = isFullscreen ? Minimize2 : Maximize2;
+// "Saving…" or "Saved". Always in the page (empty when idle) and
+// role="status", so screen readers hear each change.
+function SaveStatus({ saveState }) {
   return (
-    <button type="button" onClick={onToggle} className={`${toolbarButtonClass} flex items-center gap-2 text-sm`}>
-      <Icon className="h-4 w-4" aria-hidden="true" />
-      <span className="sr-only sm:not-sr-only">{isFullscreen ? "Exit full screen" : "Full screen"}</span>
-    </button>
+    <p role="status" className="ml-auto shrink-0 text-gray-600">
+      {saveState === "saving" && "Saving…"}
+      {saveState === "saved" && "Saved"}
+    </p>
   );
+}
+
+// Names each failed change by tooth and date, because the date may no
+// longer be the one shown, and the change has to be made again by hand
+// (the page doesn't send it again: the screen it was made on is gone).
+// "Dismiss" only hides the message; the shown date was already reloaded.
+function SaveFailureMessage({ failures, onDismiss }) {
+  return (
+    <div role="alert" className="flex flex-col items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+      {failures.map((failure, index) => (
+        <p key={index}>
+          {`The change to tooth ${failure.toothNumber} on ${formatChartDate(failure.date)} wasn't saved. Make it again.`}
+          {failure.laterChangesDropped && " Later changes on that date weren't saved either."}
+        </p>
+      ))}
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="rounded font-medium text-[#00685F] cursor-pointer hover:text-[#004D45] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] pointer-coarse:min-h-11"
+      >
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+// Shown instead of the findings list when the date's chart couldn't be
+// loaded, like the load errors on the other staff pages.
+function ChartLoadError({ onRetry }) {
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-lg bg-red-50 p-4 text-sm text-red-800">
+      <p>This chart couldn&apos;t be loaded. Check your internet connection, then try again.</p>
+      <button type="button" onClick={onRetry} className={primaryButtonClass}>
+        Retry
+      </button>
+    </div>
+  );
+}
+
+// The saved dates after a save on `date`, which now has a chart. Newest
+// first; "YYYY-MM-DD" text sorts in date order.
+function withChartDate(chartDates, date) {
+  if (chartDates.includes(date)) return chartDates;
+  return [...chartDates, date].sort().reverse();
 }
 
 // "Class 2 Mesial caries, Class 5 restoration"
@@ -283,9 +651,11 @@ const ARCHES = [
 
 // Upper / Lower / Both switch for the model, in the staff pill-toggle style
 // (grey track, white pill for the chosen one), same as the Dashboard filter.
+// It sits on the model, whose canvas is the same grey as the track, so a 1px
+// grey border outlines the track there.
 function ArchSwitch({ arch, onChange }) {
   return (
-    <div role="group" aria-label="Arch shown" className="flex rounded-full bg-gray-100 p-1">
+    <div role="group" aria-label="Arch shown" className="flex rounded-full border border-gray-300 bg-gray-100 p-1">
       {ARCHES.map(({ id, label }) => (
         <button
           key={id}
