@@ -127,12 +127,20 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
 
   // Relinking to another patient must bring their number, not keep the old
   // patient's; the existing number stays only when the patient has none on file.
+  // The same goes for the email, so a confirmation never reaches the old
+  // patient. The visit's saved email is only a fallback when it can't belong
+  // to someone else: the visit had no patient yet (e.g. an online request)
+  // or the same patient was picked again.
   const handlePatientSelected = (patient) => {
+    const savedEmailFitsPatient =
+      !appointment?.patient_id || appointment.patient_id === patient.id;
+    const fallbackEmail = savedEmailFitsPatient ? appointment?.email || "" : "";
     setFormData((prev) => ({
       ...prev,
       patientId: patient.id,
       patientName: patient.full_name,
       contactNumber: patient.contact_number || prev.contactNumber,
+      email: patient.email || fallbackEmail,
     }));
     setFieldErrors((prev) => ({ ...prev, patientName: false }));
   };

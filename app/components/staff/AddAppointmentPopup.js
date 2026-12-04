@@ -114,12 +114,15 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
   // Choosing a registered patient puts their own contact number in, so a
   // number left over from a previously chosen patient can't stay behind.
   // The typed number is kept only when the patient has none on file.
+  // The email is always replaced: it is optional, so leaving it blank is
+  // safe, while a leftover email would send the confirmation to someone else.
   const handlePatientSelected = (patient) => {
     setFormData((prev) => ({
       ...prev,
       patientId: patient.id,
       patientName: patient.full_name,
       contactNumber: patient.contact_number || prev.contactNumber,
+      email: patient.email || "",
     }));
     setFieldErrors((prev) => ({ ...prev, patientName: false }));
   };
