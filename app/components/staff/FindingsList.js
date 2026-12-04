@@ -6,7 +6,9 @@ import { panelClass, rowActionButtonClass } from "./staffStyles";
 // (and removed) without hunting for it on the model.
 // isLoading: the date's chart is still on its way, so "None yet" would be
 // wrong; a loading line shows instead.
-export default function FindingsList({ findings, onRemove, isLoading = false }) {
+// onRemove: leave it out when the chart is read-only; the remove buttons
+// are then not shown.
+export default function FindingsList({ findings, onRemove = null, isLoading = false }) {
   return (
     <section aria-label="Marked findings" className={`${panelClass} p-5`}>
       <h2 className="font-bold text-lg">Marked findings</h2>
@@ -29,14 +31,16 @@ export default function FindingsList({ findings, onRemove, isLoading = false }) 
                 <span className="flex-1">
                   Tooth {finding.toothNumber} · {classOption.label} · {condition.label}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onRemove(finding.id)}
-                  aria-label={`Remove tooth ${finding.toothNumber} ${classOption.label} ${condition.label}`}
-                  className={rowActionButtonClass}
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
+                {onRemove && (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(finding.id)}
+                    aria-label={`Remove tooth ${finding.toothNumber} ${classOption.label} ${condition.label}`}
+                    className={rowActionButtonClass}
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </li>
             );
           })}

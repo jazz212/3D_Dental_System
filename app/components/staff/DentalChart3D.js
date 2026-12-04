@@ -5,26 +5,32 @@ import Link from "next/link";
 import { ArrowLeft, CircleHelp, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { canMarkTooth, findClassOption, findCondition, markableTeethText } from "@/lib/cavityClasses";
 import { placeOnTooth } from "@/lib/toothFindings";
-import { fetchChartDates, fetchChartForDate, saveToothFindings } from "@/lib/dentalCharts";
-import { getLocalDateString } from "@/lib/appointmentTimes";
+import { fetchChartDates, fetchChartForDate, saveChartNotes, saveToothFindings } from "@/lib/dentalCharts";
+import { getClinicDateString } from "@/lib/appointmentTimes";
+import { useCurrentStaff } from "@/lib/currentStaff";
 import { panelClass, primaryButtonClass } from "./staffStyles";
 import useFullscreen from "./useFullscreen";
 import ToothModelViewer from "./ToothModelViewer";
 import ClassPicker, { ClassPickerHelp } from "./ClassPicker";
 import FindingsList from "./FindingsList";
 import ChartDatePicker, { formatChartDate } from "./ChartDatePicker";
+import { ChartAccessBanner, ChartNotes, CorrectionDialog } from "./ChartEditing";
 
 // A patient's 3D dental chart: pick a finding (class + caries/restoration),
 // then click a tooth. The dentist's drawing for that class appears on it.
 // Each date has its own chart; every mark and removal is saved at once to
 // the chart of the date shown (lib/dentalCharts.js).
+// Only a dentist can change a chart, and only today's: a past date is
+// read-only until the dentist chooses "Edit this date" and gives a reason
+// (a logged correction). The database enforces the same rules.
 export default function DentalChart3D({ patientId }) {
   const [arch, setArch] = useState("upper"); // which arch the model shows
   // { classId, conditionId, pickerGroupId }: pickerGroupId is the picker
   // section it was picked from (Molars, Premolars...), which decides the teeth.
   const [selectedFinding, setSelectedFinding] = useState(null);
-  // The date whose chart is shown ("YYYY-MM-DD"); it opens on today.
-  const [chartDate, setChartDate] = useState(() => getLocalDateString(new Date()));
+  // The date whose chart is shown ("YYYY-MM-DD"); it opens on the clinic's
+  // today (Manila), the same "today" the database uses.
+  const [chartDate, setChartDate] = useState(() => getClinicDateString());
   const [chartDates, setChartDates] = useState([]); // dates with a saved chart, newest first
   const [findings, setFindings] = useState([]);
   // The date the shown findings were saved on: chartDate itself, an earlier
@@ -48,8 +54,25 @@ export default function DentalChart3D({ patientId }) {
   // Each load gets a number; only the newest may set the page's state, so an
   // answer that arrives late (after a date switch or a save) is dropped.
   const latestLoadRef = useRef(0);
-  // Re-read on every render, so a page left open past midnight moves on.
-  const today = getLocalDateString(new Date());
+  // Re-read on every render, so a page left open past midnight moves on
+  // (and today's chart then becomes a read-only past chart).
+  const today = getClinicDateString();
+  // The visit note of the shown date's own chart; null when it has none or
+  // the shown findings are carried forward from an earlier date.
+  const [notes, setNotes] = useState(null);
+  // A dentist's correction of a past date: { date, reason }, or null. Set by
+  // the "Edit this date" dialog; changing the date ends it.
+  const [correction, setCorrection] = useState(null);
+  const [isCorrectionDialogOpen, setIsCorrectionDialogOpen] = useState(false);
+  // null while the signed-in account loads; until then nothing is editable.
+  const staff = useCurrentStaff();
+  const isDentist = staff?.isDentist === true;
+  const isPastDate = chartDate < today;
+  const correctionReason = correction?.date === chartDate ? correction.reason : null;
+  const canEdit = isDentist && (!isPastDate || correctionReason !== null);
+  // A drawing chosen while the chart was editable doesn't stay usable on a
+  // read-only one (another date, or after midnight).
+  const activeFinding = canEdit ? selectedFinding : null;
   // A note about the last click, or null. tone "warning": it didn't add a
   // mark (class 2 on a front tooth, already marked). tone "info": it changed
   // what the tooth has (merged or replaced).
@@ -117,6 +140,7 @@ export default function DentalChart3D({ patientId }) {
         if (!isNewestLoad()) return;
         setFindings(chart.findings);
         setSavedDate(chart.savedDate);
+        setNotes(chart.savedDate === chartDate ? chart.notes : null);
         setChartDates(dates);
         setLoadState("ready");
       } catch {
@@ -144,6 +168,9 @@ export default function DentalChart3D({ patientId }) {
     setChartDate(newDate);
     setFindings([]);
     setSavedDate(null);
+    setNotes(null);
+    // A correction is for one date; coming back to it asks for a reason again.
+    setCorrection(null);
     setLoadState("loading");
     setInspectedTooth(null);
     setNotice(null);
@@ -152,8 +179,10 @@ export default function DentalChart3D({ patientId }) {
   };
 
   // The screen already shows the tooth's new findings; this sends them.
+  // correctionReason goes with the save, so a correction ended (or a date
+  // changed) while it waits in the queue is still sent as it was made.
   const queueSave = (toothNumber, toothFindings) => {
-    saveQueueRef.current.push({ date: chartDate, toothNumber, toothFindings });
+    saveQueueRef.current.push({ date: chartDate, toothNumber, toothFindings, correctionReason });
     setSaveState("saving");
     if (!isSendingRef.current) sendQueuedSaves();
   };
@@ -171,7 +200,13 @@ export default function DentalChart3D({ patientId }) {
     while (saveQueueRef.current.length > 0) {
       const save = saveQueueRef.current.shift();
       try {
-        const chart = await saveToothFindings(patientId, save.date, save.toothNumber, save.toothFindings);
+        const chart = await saveToothFindings(
+          patientId,
+          save.date,
+          save.toothNumber,
+          save.toothFindings,
+          save.correctionReason,
+        );
         newestChartByDate.set(save.date, chart);
         setChartDates((previous) => withChartDate(previous, save.date));
       } catch {
@@ -216,11 +251,12 @@ export default function DentalChart3D({ patientId }) {
   // A click on a tooth places the chosen finding, then un-chooses it so the
   // tint goes away. Shift-click keeps it chosen, to mark several teeth in a
   // row. A tooth that can't take the class keeps the choice, so a right
-  // tooth can be clicked next. Ignored until the date's chart has loaded.
+  // tooth can be clicked next. Ignored until the date's chart has loaded,
+  // and on a read-only chart (activeFinding is null there).
   const addFindingOn = (toothNumber, { keepChoice = false } = {}) => {
-    if (loadState !== "ready" || !selectedFinding) return;
-    const classOption = findClassOption(selectedFinding.classId);
-    const { pickerGroupId } = selectedFinding;
+    if (loadState !== "ready" || !activeFinding) return;
+    const classOption = findClassOption(activeFinding.classId);
+    const { pickerGroupId } = activeFinding;
     if (!canMarkTooth(classOption, toothNumber, pickerGroupId)) {
       setNotice({
         tone: "warning",
@@ -239,7 +275,7 @@ export default function DentalChart3D({ patientId }) {
   const placeFinding = (toothNumber) => {
     const toothFindings = findings.filter((finding) => finding.toothNumber === toothNumber);
     // Saved findings don't keep the picker section, only class and condition.
-    const { classId, conditionId } = selectedFinding;
+    const { classId, conditionId } = activeFinding;
     const { findings: nextToothFindings, change } = placeOnTooth(toothFindings, toothNumber, { classId, conditionId });
     if (change === "unchanged") {
       return { tone: "warning", text: `Tooth ${toothNumber} already has ${describeFindings(nextToothFindings)}.` };
@@ -270,14 +306,38 @@ export default function DentalChart3D({ patientId }) {
   };
 
   // A save replaces a whole tooth, so the tooth's other findings are sent.
+  // The list only offers removing on an editable chart.
   const removeFinding = (findingId) => {
     const removed = findings.find((finding) => finding.id === findingId);
-    if (!removed) return;
+    if (!canEdit || !removed) return;
     const nextToothFindings = findings.filter(
       (finding) => finding.toothNumber === removed.toothNumber && finding.id !== findingId
     );
     setFindings((previous) => previous.filter((finding) => finding.id !== findingId));
     queueSave(removed.toothNumber, nextToothFindings);
+  };
+
+  // Saves the shown date's visit note (ChartNotes shows saving / failure).
+  // If the date had no chart of its own yet, the database has just made one
+  // from the previous chart, so the date is loaded again to show that chart.
+  const saveNotes = async (text) => {
+    const date = chartDate;
+    const hadOwnChart = savedDate === date;
+    const savedNotes = await saveChartNotes(patientId, date, text, correctionReason);
+    setChartDates((previous) => withChartDate(previous, date));
+    if (shownDateRef.current !== date) return;
+    setNotes(savedNotes);
+    if (!hadOwnChart) reloadChart();
+  };
+
+  const startCorrection = (reason) => {
+    setCorrection({ date: chartDate, reason });
+    setIsCorrectionDialogOpen(false);
+  };
+
+  const endCorrection = () => {
+    setCorrection(null);
+    setSelectedFinding(null);
   };
 
   // On lg screens the page is one column as tall as the screen: header row,
@@ -334,12 +394,13 @@ export default function DentalChart3D({ patientId }) {
 
         <div data-keeps-selection className="min-w-0">
           <ClassPicker
-            selected={selectedFinding}
+            selected={activeFinding}
             onSelect={chooseFinding}
             inspectedTooth={inspectedTooth}
             toothFindings={inspectedToothFindings}
             onCloseInspection={() => setInspectedTooth(null)}
             arch={arch}
+            disabled={!canEdit}
           />
         </div>
 
@@ -361,7 +422,7 @@ export default function DentalChart3D({ patientId }) {
                 <ToothModelViewer
                   arch={arch}
                   findings={findings}
-                  selectedFinding={selectedFinding}
+                  selectedFinding={activeFinding}
                   resetKey={`${viewResets}-${isFullscreen}`}
                   onToothClick={addFindingOn}
                   onToothDoubleClick={setInspectedTooth}
@@ -396,19 +457,39 @@ export default function DentalChart3D({ patientId }) {
                 {/* min-h-5 keeps the row's height when the status comes
                     and goes, so the list below doesn't jump on each save. */}
                 <div className="flex min-h-5 items-start justify-between gap-3 text-sm">
-                  {loadState === "ready" && <ChartSourceNote chartDate={chartDate} savedDate={savedDate} />}
+                  {loadState === "ready" && (
+                    <ChartSourceNote chartDate={chartDate} savedDate={savedDate} canEdit={canEdit} />
+                  )}
                   <SaveStatus saveState={saveState} />
                 </div>
                 {saveFailures.length > 0 && (
                   <SaveFailureMessage failures={saveFailures} onDismiss={() => setSaveFailures([])} />
                 )}
+                <ChartAccessBanner
+                  isStaffLoaded={staff !== null}
+                  isDentist={isDentist}
+                  isPastDate={isPastDate}
+                  correctionReason={correctionReason}
+                  dateLabel={formatChartDate(chartDate)}
+                  onStartCorrection={() => setIsCorrectionDialogOpen(true)}
+                  onEndCorrection={endCorrection}
+                />
               </div>
               <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                 {notice && <Notice tone={notice.tone} text={notice.text} />}
                 {loadState === "error" ? (
                   <ChartLoadError onRetry={reloadChart} />
                 ) : (
-                  <FindingsList findings={findings} onRemove={removeFinding} isLoading={loadState === "loading"} />
+                  <FindingsList
+                    findings={findings}
+                    onRemove={canEdit ? removeFinding : null}
+                    isLoading={loadState === "loading"}
+                  />
+                )}
+                {/* A new key per date, so a draft never carries over to
+                    another date's note. */}
+                {loadState === "ready" && (
+                  <ChartNotes key={chartDate} savedNotes={notes} canEdit={canEdit} onSave={saveNotes} />
                 )}
               </div>
               <LicenceCredit />
@@ -416,6 +497,13 @@ export default function DentalChart3D({ patientId }) {
           </div>
         </div>
       </div>
+      {isCorrectionDialogOpen && (
+        <CorrectionDialog
+          dateLabel={formatChartDate(chartDate)}
+          onConfirm={startCorrection}
+          onClose={() => setIsCorrectionDialogOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -561,13 +649,14 @@ function Notice({ tone, text }) {
 
 // Says where the shown findings come from when the date has no chart of its
 // own yet: the newest earlier chart, or nothing at all. Nothing is said when
-// the date has its own chart.
-function ChartSourceNote({ chartDate, savedDate }) {
+// the date has its own chart. "Saved for this date..." only when the chart
+// can be changed.
+function ChartSourceNote({ chartDate, savedDate, canEdit }) {
   if (savedDate === chartDate) return null;
   const text =
     savedDate === null
       ? "No chart before this date."
-      : `Carried forward from ${formatChartDate(savedDate)}. Saved for this date when you change something.`;
+      : `Carried forward from ${formatChartDate(savedDate)}.${canEdit ? " Saved for this date when you change something." : ""}`;
   return <p className="text-gray-600">{text}</p>;
 }
 

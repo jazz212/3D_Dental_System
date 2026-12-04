@@ -14,7 +14,9 @@ const THUMBNAIL_FOLDER = "/models/cavity-marks/thumbnails";
 // arch: the chart's Upper / Lower / Both view; the Premolars section shows
 // the lower premolar drawings while the lower arch is shown, else the upper.
 // selected / onSelect: { classId, conditionId, pickerGroupId }.
-export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch }) {
+// disabled: the chart is read-only (a past date, or not a dentist); the
+// drawings can't be chosen, but a double-clicked tooth's bar still works.
+export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch, disabled = false }) {
   // Only the section that fits the inspected tooth is highlighted, so a
   // premolar's Class 1 doesn't light up the Molars section too.
   const isOnTooth = (classOption, condition, pickerGroupId) =>
@@ -54,6 +56,7 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
               onSelect={onSelect}
               isOnTooth={isOnTooth}
               inspectedTooth={inspectedTooth}
+              disabled={disabled}
             />
           ))}
         </div>
@@ -101,7 +104,7 @@ function ConditionLegend() {
 }
 
 // A heading ("Premolars"), then one column per class in that section.
-function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
+function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth, disabled }) {
   return (
     <div role="group" aria-label={pickerGroup.label}>
       <h3 className="pb-1 text-sm font-medium text-gray-600">{pickerGroup.label}</h3>
@@ -118,6 +121,7 @@ function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspe
             onSelect={onSelect}
             isOnTooth={isOnTooth}
             inspectedTooth={inspectedTooth}
+            disabled={disabled}
           />
         ))}
       </div>
@@ -157,7 +161,7 @@ function InspectedToothBar({ toothNumber, toothFindings, onClose }) {
 
 // One class: its short name ("2 MD", full name on hover), then its red and
 // blue drawings as buttons, one above the other.
-function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth }) {
+function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth, disabled }) {
   return (
     <div className="flex flex-col items-center gap-1">
       <span title={classOption.label} className="text-sm font-medium text-gray-700">
@@ -178,6 +182,7 @@ function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isO
           inspectedTooth={inspectedTooth}
           thumbnailFile={thumbnailFileFor(classOption, condition, pickerGroup, arch)}
           onSelect={onSelect}
+          disabled={disabled}
         />
       ))}
     </div>
@@ -188,7 +193,7 @@ function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isO
 // double-clicked tooth gets a light background in its colour and a check
 // badge, so "chosen" and "already on the tooth" never look the same.
 // The label names the section, because Class 1 and 2 appear in two of them.
-function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTooth, inspectedTooth, thumbnailFile, onSelect }) {
+function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTooth, inspectedTooth, thumbnailFile, onSelect, disabled }) {
   const label = `${pickerGroup.label}: ${classOption.label}, ${condition.label}${isOnTooth ? `, on tooth ${inspectedTooth}` : ""}`;
   return (
     <button
@@ -197,9 +202,10 @@ function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTo
       aria-label={label}
       title={label}
       aria-pressed={isSelected}
+      disabled={disabled}
       style={isOnTooth ? { backgroundColor: condition.hintColor } : undefined}
-      className={`relative h-11 w-14 rounded-lg bg-white cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] ${
-        isSelected ? "ring-2 ring-offset-1 ring-gray-900" : "hover:bg-gray-100"
+      className={`relative h-11 w-14 rounded-lg bg-white cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed disabled:opacity-50 ${
+        isSelected ? "ring-2 ring-offset-1 ring-gray-900" : "enabled:hover:bg-gray-100"
       }`}
     >
       <Image
