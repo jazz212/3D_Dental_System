@@ -64,3 +64,12 @@
 .fc .fc-day-past .fc-daygrid-day-number {
   color: #9ca3af;
 }
+
+/* The appointment dot and its hover card (CalendarDayDot) sit beside the
+   day number. FullCalendar gives every day number z-index 4, which makes
+   each one its own layer, so the next day's number and dot would be drawn
+   on top of an open card. The calendar draws no events, so the numbers
+   don't need to sit above anything. */
+.fc .fc-daygrid-day-number {
+  z-index: auto;
+}
