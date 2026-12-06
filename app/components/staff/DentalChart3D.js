@@ -3,16 +3,34 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CircleHelp, Maximize2, Minimize2, RotateCcw } from "lucide-react";
-import { canMarkTooth, findClassOption, findCondition, markableTeethText } from "@/lib/cavityClasses";
+import { canMarkTooth, findClassOption, findCondition, isBabyTooth, markableTeethText } from "@/lib/cavityClasses";
 import { placeOnTooth } from "@/lib/toothFindings";
 import { fetchChartDates, fetchChartForDate, saveToothFindings } from "@/lib/dentalCharts";
 import { getLocalDateString } from "@/lib/appointmentTimes";
+import { fetchPatientBirthInfo } from "@/lib/patients";
+import { ageInYears } from "@/lib/age";
 import { panelClass, primaryButtonClass } from "./staffStyles";
 import useFullscreen from "./useFullscreen";
 import ToothModelViewer from "./ToothModelViewer";
 import ClassPicker, { ClassPickerHelp } from "./ClassPicker";
 import FindingsList from "./FindingsList";
 import ChartDatePicker, { formatChartDate } from "./ChartDatePicker";
+
+// The clinic charts patients aged 6 and under on the baby-teeth model and
+// patients aged 7 and over on the adult model. This is the clinic's decision:
+// real mouths are mixed (some baby, some adult teeth) from about 6 to 12.
+const LAST_BABY_TEETH_AGE = 6;
+
+// "baby" or "adult": the teeth model for the patient's age on the chart's
+// date, so an old chart shows the teeth the patient had then. The birth date
+// is used when known and the chart date isn't before it; otherwise the age
+// typed in before birth dates were required. With neither, the adult model
+// is shown. birthInfo: { dateOfBirth, age } from lib/patients.js, or null.
+function dentitionOn(chartDate, birthInfo) {
+  const ageFromBirthDate = ageInYears(birthInfo?.dateOfBirth, new Date(`${chartDate}T00:00`));
+  const ageOnChartDate = ageFromBirthDate ?? birthInfo?.age ?? null;
+  return ageOnChartDate !== null && ageOnChartDate <= LAST_BABY_TEETH_AGE ? "baby" : "adult";
+}
 
 // A patient's 3D dental chart: pick a finding (class + caries/restoration),
 // then click a tooth. The dentist's drawing for that class appears on it.
@@ -30,7 +48,15 @@ export default function DentalChart3D({ patientId }) {
   // The date the shown findings were saved on: chartDate itself, an earlier
   // date when they are carried forward, or null when there is no chart yet.
   const [savedDate, setSavedDate] = useState(null);
+  // True when the carried-forward (earlier) chart has marks on the other
+  // teeth set (baby or adult), which this date doesn't show and the first
+  // save won't copy, so the note can say where those marks are.
+  const [otherTeethMarksHidden, setOtherTeethMarksHidden] = useState(false);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | error
+  // { dateOfBirth, age } for picking the baby or adult teeth model. undefined
+  // until the first load answers; null if the patient wasn't found. Kept
+  // when the date changes, so the model only reloads if the set changes.
+  const [birthInfo, setBirthInfo] = useState(undefined);
   const [saveState, setSaveState] = useState("idle"); // idle | saving | saved
   // Saves that failed: { date, toothNumber, laterChangesDropped }. Shown
   // until staff dismiss them, because the failed change is gone from the
@@ -65,6 +91,8 @@ export default function DentalChart3D({ patientId }) {
   const [inspectedTooth, setInspectedTooth] = useState(null);
   // Worked out from `findings` each time, so it follows adds and removals.
   const inspectedToothFindings = findings.filter((finding) => finding.toothNumber === inspectedTooth);
+  const hasBirthInfo = birthInfo !== undefined;
+  const dentition = dentitionOn(chartDate, birthInfo);
 
   // Clears the chosen finding (and its tint), the tooth bar and the note.
   // Only uses state setters, which never change, so it is made once.
@@ -110,13 +138,28 @@ export default function DentalChart3D({ patientId }) {
 
     const loadChart = async () => {
       try {
-        const [chart, dates] = await Promise.all([
+        // The birth info is loaded with the chart, so if it fails the page
+        // offers the same Retry as for the chart.
+        const [chart, dates, patientBirthInfo] = await Promise.all([
           fetchChartForDate(patientId, chartDate),
           fetchChartDates(patientId),
+          fetchPatientBirthInfo(patientId),
         ]);
         if (!isNewestLoad()) return;
-        setFindings(chart.findings);
+        setBirthInfo(patientBirthInfo);
+        // A date without its own chart shows the newest earlier one. The
+        // database copies only the teeth set of this date (baby or adult)
+        // into the new chart on the first save, so only those are shown
+        // here; otherwise marks would vanish after saving. A date with its
+        // own chart is never filtered, so saved data is never hidden.
+        let shownFindings = chart.findings;
+        if (chart.savedDate !== chartDate) {
+          const isBabyDate = dentitionOn(chartDate, patientBirthInfo) === "baby";
+          shownFindings = chart.findings.filter((finding) => isBabyTooth(finding.toothNumber) === isBabyDate);
+        }
+        setFindings(shownFindings);
         setSavedDate(chart.savedDate);
+        setOtherTeethMarksHidden(chart.savedDate !== chartDate && shownFindings.length !== chart.findings.length);
         setChartDates(dates);
         setLoadState("ready");
       } catch {
@@ -144,6 +187,7 @@ export default function DentalChart3D({ patientId }) {
     setChartDate(newDate);
     setFindings([]);
     setSavedDate(null);
+    setOtherTeethMarksHidden(false);
     setLoadState("loading");
     setInspectedTooth(null);
     setNotice(null);
@@ -358,14 +402,37 @@ export default function DentalChart3D({ patientId }) {
                   above decide it, and a canvas sized on a taller window
                   can't hold the page open. */}
               <div className="absolute inset-0">
-                <ToothModelViewer
-                  arch={arch}
-                  findings={findings}
-                  selectedFinding={selectedFinding}
-                  resetKey={`${viewResets}-${isFullscreen}`}
-                  onToothClick={addFindingOn}
-                  onToothDoubleClick={setInspectedTooth}
-                />
+                {/* Waits for the birth info, so the adult teeth aren't loaded
+                    and then swapped for the baby ones. The key gives a new
+                    viewer (which loads the other set) when a date change
+                    crosses the 7th birthday. */}
+                {hasBirthInfo ? (
+                  <ToothModelViewer
+                    key={dentition}
+                    dentition={dentition}
+                    arch={arch}
+                    findings={findings}
+                    selectedFinding={selectedFinding}
+                    resetKey={`${viewResets}-${isFullscreen}`}
+                    onToothClick={addFindingOn}
+                    onToothDoubleClick={setInspectedTooth}
+                  />
+                ) : (
+                  <>
+                    {loadState === "loading" && (
+                      <p role="status" className="absolute inset-0 grid place-items-center text-gray-600">
+                        Loading 3D teeth...
+                      </p>
+                    )}
+                    {/* No role="alert": ChartLoadError beside the model is
+                        the alert and holds the Retry button. */}
+                    {loadState === "error" && (
+                      <p className="absolute inset-0 grid place-items-center p-6 text-center text-red-700">
+                        The 3D teeth couldn&apos;t be loaded. Use Retry to try again.
+                      </p>
+                    )}
+                  </>
+                )}
               </div>
               <ModelControls
                 arch={arch}
@@ -393,10 +460,19 @@ export default function DentalChart3D({ patientId }) {
             <div className="flex flex-col gap-4 lg:absolute lg:inset-0">
               <div data-keeps-selection className="flex flex-col gap-2">
                 <ChartDatePicker date={chartDate} chartDates={chartDates} maxDate={today} onChange={changeChartDate} />
+                {/* Says which model is shown without showing the age. */}
+                {hasBirthInfo && dentition === "baby" && <p className="text-sm text-gray-600">Baby teeth</p>}
                 {/* min-h-5 keeps the row's height when the status comes
                     and goes, so the list below doesn't jump on each save. */}
                 <div className="flex min-h-5 items-start justify-between gap-3 text-sm">
-                  {loadState === "ready" && <ChartSourceNote chartDate={chartDate} savedDate={savedDate} />}
+                  {loadState === "ready" && (
+                    <ChartSourceNote
+                      chartDate={chartDate}
+                      savedDate={savedDate}
+                      otherTeethMarksHidden={otherTeethMarksHidden}
+                      dentition={dentition}
+                    />
+                  )}
                   <SaveStatus saveState={saveState} />
                 </div>
                 {saveFailures.length > 0 && (
@@ -561,13 +637,22 @@ function Notice({ tone, text }) {
 
 // Says where the shown findings come from when the date has no chart of its
 // own yet: the newest earlier chart, or nothing at all. Nothing is said when
-// the date has its own chart.
-function ChartSourceNote({ chartDate, savedDate }) {
+// the date has its own chart. When the earlier chart has marks on the other
+// teeth set (baby or adult), those are not carried forward (see the load
+// effect), so the note says where they are instead. It never shows the age
+// or birth date.
+function ChartSourceNote({ chartDate, savedDate, otherTeethMarksHidden, dentition }) {
   if (savedDate === chartDate) return null;
-  const text =
-    savedDate === null
-      ? "No chart before this date."
-      : `Carried forward from ${formatChartDate(savedDate)}. Saved for this date when you change something.`;
+  let text;
+  if (savedDate === null) {
+    text = "No chart before this date.";
+  } else if (otherTeethMarksHidden && dentition === "adult") {
+    text = `This date uses the adult teeth. Baby-teeth marks stay on the earlier charts (latest: ${formatChartDate(savedDate)}).`;
+  } else if (otherTeethMarksHidden) {
+    text = `This date uses the baby teeth. Adult-teeth marks stay on the earlier charts (latest: ${formatChartDate(savedDate)}).`;
+  } else {
+    text = `Carried forward from ${formatChartDate(savedDate)}. Saved for this date when you change something.`;
+  }
   return <p className="text-gray-600">{text}</p>;
 }
 
