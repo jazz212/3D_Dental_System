@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -12,7 +12,14 @@ import {
   presetNamesFor,
 } from "@/lib/cavityClasses";
 import { makeWisdomTooth } from "./wisdomTeeth";
-import { loadPresetOverlays, makeOverlayMeshes, overlayMaterial, overlayUrlFor, PRESETS_VERSION } from "./presetOverlays";
+import {
+  createOverlayMaterial,
+  loadPresetOverlays,
+  makeOverlayMeshes,
+  overlayUrlFor,
+  PRESETS_VERSION,
+  sharedCopyOf,
+} from "./presetOverlays";
 
 // BodyParts3D 3.0 teeth, from Kevin Moerman's copy of the dataset
 // (github.com/Kevin-Mattheus-Moerman/BodyParts3D). Each file is one tooth,
@@ -62,9 +69,6 @@ const UPPER_ARCH_WIDTH_RATIO = 1.05;
 // not a click on a tooth.
 const CLICK_MOVE_LIMIT = 5;
 
-// One material for every tooth: each triangle's colour (enamel, the hint
-// tint or a finding) comes from the tooth's own colour attribute.
-const toothMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
 const ENAMEL_COLOR = "#F4EFE3";
 
 // THREE.Color converts the sRGB hex codes to the linear values a colour
@@ -121,7 +125,15 @@ export default function ToothModelViewer({
     onToothDoubleClickRef.current = onToothDoubleClick;
   }, [onToothClick, onToothDoubleClick]);
 
-  useEffect(() => {
+  // A layout effect, not a plain effect, because of when its cleanup runs:
+  // React runs a layout effect's cleanup while the canvas is still on the
+  // page, a plain effect's cleanup only after the canvas has been taken out.
+  // OrbitControls (three r186) adds a keydown listener to the document and,
+  // in controls.dispose(), removes it from canvas.getRootNode(), which is
+  // the document only while the canvas is still on the page. With a plain
+  // effect the listener stayed on the document and kept every closed chart's
+  // renderer (and its WebGL context) alive.
+  useLayoutEffect(() => {
     let ignore = false;
     const viewer = createViewer(containerRef.current, {
       onClick: (toothNumber, options) => onToothClickRef.current?.(toothNumber, options),
@@ -129,10 +141,10 @@ export default function ToothModelViewer({
     });
     viewerRef.current = viewer;
 
-    loadDentition(dentition)
-      .then((arches) => {
+    loadToothTemplates(dentition)
+      .then((toothTemplates) => {
         if (ignore) return;
-        viewer.showModel(arches);
+        viewer.showModel(toothTemplates);
         setLoadState("ready");
       })
       .catch(() => {
@@ -180,40 +192,101 @@ export default function ToothModelViewer({
   );
 }
 
-// Loads every tooth of the dentition ("adult" or "baby") at once, one group
-// per arch: { upper, lower }. Each mesh is named "tooth-<FDI number>" so a
-// tooth can be found by its chart number.
-async function loadDentition(dentition) {
-  const isAdult = dentition === "adult";
-  const toothFiles = isAdult ? TOOTH_FILES : BABY_TOOTH_FILES;
-  const loader = new STLLoader();
-  const entries = Object.entries(toothFiles);
-  const [loaded, presetManifest] = await Promise.all([
-    // The STLs carry PRESETS_VERSION too, so a browser never pairs a cached
-    // old tooth with new overlays and face lists made for a remodeled one.
-    Promise.all(entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl?v=${PRESETS_VERSION}`))),
-    fetch(PRESETS_URL).then((response) => {
+// dentition ("adult" or "baby") -> promise of its tooth templates, built
+// once per page session (files downloaded and turned into geometry, normals,
+// wisdom teeth, preset lookups). Opening the chart again, or switching the
+// chart date back and forth across the 7th birthday, then reuses them
+// instead of doing all of that again. Each viewer draws its own copies of
+// the templates (see makeArches), never the templates themselves.
+// The price: the vertex arrays stay in memory for the session (roughly
+// 23 MB for the adult set, 16 MB for the baby set).
+const dentitionCache = new Map();
+
+function loadToothTemplates(dentition) {
+  if (!dentitionCache.has(dentition)) {
+    const loading = buildToothTemplates(dentition);
+    // A failed load isn't kept, so the next open tries again.
+    loading.catch(() => dentitionCache.delete(dentition));
+    dentitionCache.set(dentition, loading);
+  }
+  return dentitionCache.get(dentition);
+}
+
+// presets.json serves both dentitions, so it is fetched once per session and
+// its parsed contents (about 0.5 MB) are kept for the session.
+let presetManifestLoading = null;
+
+function loadPresetManifest() {
+  if (!presetManifestLoading) {
+    presetManifestLoading = fetch(PRESETS_URL).then((response) => {
       if (!response.ok) throw new Error(`Could not load ${PRESETS_URL} (${response.status})`);
       return response.json();
-    }),
+    });
+    // A failed load isn't kept, so the next open tries again.
+    presetManifestLoading.catch(() => (presetManifestLoading = null));
+  }
+  return presetManifestLoading;
+}
+
+// Every tooth of the dentition, ready to be drawn by any viewer:
+// [{ toothNumber, template, presetFaces, overlaySource }].
+async function buildToothTemplates(dentition) {
+  const isAdult = dentition === "adult";
+  const toothFiles = isAdult ? TOOTH_FILES : BABY_TOOTH_FILES;
+  const [geometryByNumber, presetManifest] = await Promise.all([
+    loadToothGeometries(toothFiles),
+    loadPresetManifest(),
   ]);
   // By FDI number, because baby entries have no FMA id.
   const presetsByNumber = new Map(presetManifest.teeth.map((entry) => [entry.fdi, entry]));
-  const geometryByNumber = new Map(entries.map(([number], index) => [Number(number), loaded[index]]));
   if (isAdult) addWisdomTeeth(geometryByNumber);
 
+  return [...geometryByNumber].map(([toothNumber, template]) => {
+    template.computeVertexNormals();
+    // Measured once here, so the copies every viewer draws get them without
+    // walking the vertices again.
+    template.computeBoundingBox();
+    template.computeBoundingSphere();
+    return {
+      toothNumber,
+      template,
+      presetFaces: presetFacesFor(toothNumber, template, presetsByNumber),
+      overlaySource: overlaySourceFor(toothNumber, template, toothFiles),
+    };
+  });
+}
+
+// Downloads the teeth files: Map(FDI number -> BufferGeometry). The only
+// place that knows the teeth come as STL files.
+async function loadToothGeometries(toothFiles) {
+  const loader = new STLLoader();
+  const entries = Object.entries(toothFiles);
+  // The STLs carry PRESETS_VERSION too, so a browser never pairs a cached
+  // old tooth with new overlays and face lists made for a remodeled one.
+  const loaded = await Promise.all(
+    entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl?v=${PRESETS_VERSION}`))
+  );
+  return new Map(entries.map(([number], index) => [Number(number), loaded[index]]));
+}
+
+// One viewer's own tooth meshes, one group per arch: { upper, lower }. Each
+// mesh is named "tooth-<FDI number>" so a tooth can be found by its chart
+// number. Its geometry is a sharedCopyOf the template plus a colour
+// attribute of its own, because each viewer paints its teeth (hint tint,
+// findings) on its own.
+function makeArches(toothTemplates, toothMaterial) {
   // BodyParts3D is Z-up with the face towards -Y; three.js is Y-up. Turning
   // -90 degrees about X stands the teeth upright, facing +Z (the camera).
   const arches = { upper: new THREE.Group(), lower: new THREE.Group() };
   Object.values(arches).forEach((arch) => (arch.rotation.x = -Math.PI / 2));
 
-  geometryByNumber.forEach((geometry, toothNumber) => {
-    geometry.computeVertexNormals();
+  toothTemplates.forEach(({ toothNumber, template, presetFaces, overlaySource }) => {
+    const geometry = sharedCopyOf(template);
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(geometry.getAttribute("position").count * 3, 3));
     const tooth = new THREE.Mesh(geometry, toothMaterial);
     tooth.name = `tooth-${toothNumber}`;
-    tooth.userData.presetFaces = presetFacesFor(toothNumber, geometry, presetsByNumber);
-    tooth.userData.overlaySource = overlaySourceFor(toothNumber, geometry, toothFiles);
+    tooth.userData.presetFaces = presetFaces;
+    tooth.userData.overlaySource = overlaySource;
     tooth.userData.overlayState = "none"; // none | loading | ready | failed
     paintTooth(tooth, colorFor(ENAMEL_COLOR), []);
     arches[isLowerTooth(toothNumber) ? "lower" : "upper"].add(tooth);
@@ -304,6 +377,20 @@ function createViewer(container, toothHandlers) {
   // page layout open at whatever size it first had (too wide on phones).
   Object.assign(renderer.domElement.style, { display: "block", width: "100%", height: "100%" });
   container.appendChild(renderer.domElement);
+
+  // This viewer's own materials, disposed when it closes. Not shared at
+  // module level: three.js (r186) adds a "dispose" listener to every material
+  // it draws, and renderer.dispose() doesn't take it off, so a shared material
+  // kept every closed chart's renderer alive (see sharedCopyOf).
+  // One material for every tooth: each triangle's colour (enamel, the hint
+  // tint or a finding) comes from the tooth's own colour attribute.
+  const toothMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
+  // One overlay material per colour (hex -> material), made when first needed.
+  const overlayMaterials = new Map();
+  const overlayMaterialFor = (hex) => {
+    if (!overlayMaterials.has(hex)) overlayMaterials.set(hex, createOverlayMaterial(hex));
+    return overlayMaterials.get(hex);
+  };
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight("#FFFFFF", "#B0B0B0", 1.6));
@@ -405,7 +492,8 @@ function createViewer(container, toothHandlers) {
     loadPresetOverlays(userData.overlaySource.url)
       .then((geometries) => {
         if (isDisposed) return;
-        userData.overlays = makeOverlayMeshes(geometries, userData.overlaySource.placement);
+        // White until repaint() gives each shown overlay its finding's colour.
+        userData.overlays = makeOverlayMeshes(geometries, userData.overlaySource.placement, overlayMaterialFor("#FFFFFF"));
         userData.overlays.forEach((overlay) => tooth.add(overlay));
         userData.overlayState = "ready";
         repaint();
@@ -444,7 +532,7 @@ function createViewer(container, toothHandlers) {
       overlays?.forEach((overlay, presetName) => {
         const mark = marks.findLast((candidate) => candidate.presetName === presetName);
         overlay.visible = Boolean(mark);
-        if (mark) overlay.material = overlayMaterial(mark.color);
+        if (mark) overlay.material = overlayMaterialFor(mark.color);
       });
       // Until the overlays are ready (still downloading, or failed), colour the
       // tooth's own triangles so a finding shows the moment it is placed.
@@ -477,7 +565,10 @@ function createViewer(container, toothHandlers) {
   };
 
   return {
-    showModel(arches) {
+    // toothTemplates: from loadToothTemplates; this viewer draws its own
+    // copies of them.
+    showModel(toothTemplates) {
+      const arches = makeArches(toothTemplates, toothMaterial);
       teethByArch = { upper: [...arches.upper.children], lower: [...arches.lower.children] };
       teeth = [...teethByArch.upper, ...teethByArch.lower];
       archCenters = {};
@@ -540,18 +631,24 @@ function createViewer(container, toothHandlers) {
       stopClickTracking();
       container.removeEventListener("pointerdown", blockModifierPan, { capture: true });
       resizeObserver.disconnect();
-      // Each visit loads its own copy of the teeth, so free this one's
-      // graphics memory rather than letting copies pile up. Overlay shapes
-      // are shared through the load cache, except the wisdom teeth's moved
-      // copies.
+      // Frees everything this viewer put on the graphics card, so nothing
+      // keeps the renderer alive after it closes. Only this viewer's own
+      // copies and materials are disposed: the cached templates stay for the
+      // next open (disposing a copy frees this renderer's GPU buffers only,
+      // never the shared vertex arrays).
       teeth.forEach((tooth) => {
         tooth.geometry.dispose();
-        tooth.userData.overlays?.forEach((overlay) => {
-          if (overlay.userData.ownsGeometry) overlay.geometry.dispose();
-        });
+        tooth.userData.overlays?.forEach((overlay) => overlay.geometry.dispose());
       });
+      toothMaterial.dispose();
+      overlayMaterials.forEach((material) => material.dispose());
       controls.dispose();
       renderer.dispose();
+      // Browsers allow only a few live WebGL contexts (Chrome: 16) and free a
+      // dropped one only when garbage collection gets to it. Losing it now
+      // hands it back at once, so opening and closing the chart many times
+      // never reaches "Too many active WebGL contexts".
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };
