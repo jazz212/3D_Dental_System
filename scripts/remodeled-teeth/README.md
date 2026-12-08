@@ -46,7 +46,8 @@ forward Y and up Z). The viewer itself turns the teeth upright.
    node scripts/remodeled-teeth/strip-tooth-meshes.mjs
    ```
 
-3. Update the backup face lists in `presets.json`:
+3. Update the backup face lists in `presets.json` (add tooth numbers after
+   the folder, e.g. `11 12 21`, to update only those teeth):
 
    ```
    node scripts/remodeled-teeth/update-presets.mjs <export folder>
@@ -66,3 +67,24 @@ match), but its adult Class 1 marks (`class1`, `class1_lingual_pit`) are
 drawn differently from the ones in the project's adult GLBs. Taking those
 over is a separate decision; doing it means copying the adult files too and
 running step 3 for every tooth.
+
+## When the incisors were replaced (December 2026)
+
+The 8 adult incisors (11, 12, 21, 22, 31, 32, 41, 42) came from a
+teammate's file, `dental_full_model_compressed.glb`, not from a `.blend`.
+That file is Draco-compressed and Y-up, so a one-off Node script (not in the
+project) decoded it, turned it to Z-up and wrote the same outputs as steps 1
+and 2.
+
+- Only the 8 incisor STLs and GLBs were copied into the project, and step 3
+  was run with just those numbers
+  (`... update-presets.mjs <export folder> 11 12 21 22 31 32 41 42`).
+- The other teeth were not copied. Their triangles are in a different order
+  from the project's, which would break their backup face lists (those point
+  at triangles by position). The canines and the baby front teeth in that
+  file were also slightly reshaped (up to about 0.5 mm); the canines are
+  being redesigned separately.
+- The lower incisors (31, 32, 41, 42) have no `class1_lingual_pit` mark: the
+  app only allows Class 1 on upper front teeth (`lib/cavityClasses.js`).
+- These incisors are a stand-in until the teammate's W-shaped version is
+  ready.

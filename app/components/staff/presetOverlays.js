@@ -13,7 +13,7 @@ const GLB_FOLDER = "/models/bodyparts3d/glb";
 
 // The model files are cached as immutable (next.config.mjs), so bump this
 // whenever the STLs, GLBs or presets.json are replaced, or browsers keep the old ones.
-export const PRESETS_VERSION = 5;
+export const PRESETS_VERSION = 6;
 
 export const overlayUrlFor = (toothNumber, fmaFile) =>
   `${GLB_FOLDER}/tooth_${toothNumber}_${fmaFile}.glb?v=${PRESETS_VERSION}`;
