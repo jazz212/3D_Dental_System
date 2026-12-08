@@ -88,3 +88,18 @@ and 2.
   app only allows Class 1 on upper front teeth (`lib/cavityClasses.js`).
 - These incisors are a stand-in until the teammate's W-shaped version is
   ready.
+
+## When the canines were replaced (December 2026)
+
+The 4 adult canines (13, 23, 33, 43) came from the teammate's `.blend`
+(`dental_full_model.blend`) and were exported with `export-teeth.py`.
+
+- Only the 8 canine files (4 STLs and 4 GLBs) were copied into the project,
+  and step 3 was run with just those numbers
+  (`... update-presets.mjs <export folder> 13 23 33 43`).
+- The teammate had drawn Class 1 marks on the lower canines (33, 43). They
+  were deleted before the export, because the app only allows Class 1 on
+  upper front teeth (`lib/cavityClasses.js`).
+- The upper canines' `class1_lingual_pit` is now W-shaped.
+- The teammate didn't refit the Class 3, 4 and 5 marks to the reshaped
+  crowns. They sit 0.005-0.156 mm above the tooth instead of 0.035 mm.
