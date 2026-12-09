@@ -13,8 +13,9 @@ const THUMBNAIL_FOLDER = "/models/cavity-marks/thumbnails";
 // on it; those findings are highlighted. onCloseInspection stops that.
 // arch: the chart's Upper / Lower / Both view; the Premolars section shows
 // the lower premolar drawings while the lower arch is shown, else the upper.
+// dentition: "baby" or "adult", the teeth model the chart shows.
 // selected / onSelect: { classId, conditionId, pickerGroupId }.
-export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch }) {
+export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch, dentition }) {
   // Only the section that fits the inspected tooth is highlighted, so a
   // premolar's Class 1 doesn't light up the Molars section too.
   const isOnTooth = (classOption, condition, pickerGroupId) =>
@@ -45,7 +46,12 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
         )}
 
         <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {PICKER_GROUPS.map((pickerGroup) => (
+          {/* Children have no premolars, so no baby tooth takes the
+              Premolars drawings (canMarkTooth): the section is left out
+              rather than offering drawings that can't be placed. */}
+          {PICKER_GROUPS.filter(
+            (pickerGroup) => !(dentition === "baby" && pickerGroup.id === "premolar")
+          ).map((pickerGroup) => (
             <PickerSection
               key={pickerGroup.id}
               pickerGroup={pickerGroup}

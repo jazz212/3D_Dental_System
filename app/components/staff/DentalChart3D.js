@@ -147,6 +147,14 @@ export default function DentalChart3D({ patientId }) {
         ]);
         if (!isNewestLoad()) return;
         setBirthInfo(patientBirthInfo);
+        // Until the first load answers, the page shows the adult picker, so a
+        // Premolars drawing can be chosen before the date turns out to show
+        // baby teeth. That section is then hidden and no baby tooth takes it,
+        // so the choice is dropped here. (changeChartDate does the same for a
+        // date change, at once, without waiting for the load.)
+        if (dentitionOn(chartDate, patientBirthInfo) === "baby") {
+          setSelectedFinding((previous) => (previous?.pickerGroupId === "premolar" ? null : previous));
+        }
         // A date without its own chart shows the newest earlier one. The
         // database copies only the teeth set of this date (baby or adult)
         // into the new chart on the first save, so only those are shown
@@ -178,11 +186,18 @@ export default function DentalChart3D({ patientId }) {
 
   // A new date shows that date's chart; the inspected tooth and the note
   // belonged to the old one. The chosen drawing stays, to mark on the new
-  // date straight away. Empty (a half-typed date) and dates after today are
-  // ignored: the input's max doesn't stop typing them, and the database
-  // refuses charts dated after today anyway.
+  // date straight away, unless it is a Premolars drawing and the new date
+  // shows baby teeth: that section is hidden there and no baby tooth takes
+  // it. Empty (a half-typed date), dates after today and dates before the
+  // patient's birth are ignored: the input's min and max don't stop typing
+  // them, and the database refuses charts dated after today anyway.
+  // "YYYY-MM-DD" text compares in date order.
   const changeChartDate = (newDate) => {
     if (!newDate || newDate > today || newDate === chartDate) return;
+    if (birthInfo?.dateOfBirth && newDate < birthInfo.dateOfBirth) return;
+    if (selectedFinding?.pickerGroupId === "premolar" && dentitionOn(newDate, birthInfo) === "baby") {
+      setSelectedFinding(null);
+    }
     shownDateRef.current = newDate;
     setChartDate(newDate);
     setFindings([]);
@@ -384,6 +399,7 @@ export default function DentalChart3D({ patientId }) {
             toothFindings={inspectedToothFindings}
             onCloseInspection={() => setInspectedTooth(null)}
             arch={arch}
+            dentition={dentition}
           />
         </div>
 
@@ -459,7 +475,13 @@ export default function DentalChart3D({ patientId }) {
           <div className="min-w-0 lg:relative">
             <div className="flex flex-col gap-4 lg:absolute lg:inset-0">
               <div data-keeps-selection className="flex flex-col gap-2">
-                <ChartDatePicker date={chartDate} chartDates={chartDates} maxDate={today} onChange={changeChartDate} />
+                <ChartDatePicker
+                  date={chartDate}
+                  chartDates={chartDates}
+                  minDate={birthInfo?.dateOfBirth}
+                  maxDate={today}
+                  onChange={changeChartDate}
+                />
                 {/* Says which model is shown without showing the age. */}
                 {hasBirthInfo && dentition === "baby" && <p className="text-sm text-gray-600">Baby teeth</p>}
                 {/* min-h-5 keeps the row's height when the status comes

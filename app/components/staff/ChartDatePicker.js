@@ -11,11 +11,12 @@ export function formatChartDate(dateString) {
   });
 }
 
-// Chooses which date's chart the 3D Chart page shows. Any date up to maxDate
-// can be typed or picked in the calendar; "Saved charts" lists the dates
-// that already have a chart (chartDates, newest first) as quick choices.
+// Chooses which date's chart the 3D Chart page shows. Any date between
+// minDate and maxDate can be typed or picked in the calendar (no minDate:
+// no lower limit); "Saved charts" lists the dates that already have a chart
+// (chartDates, newest first) as quick choices.
 // onChange(dateString) gets "YYYY-MM-DD"; the page checks it.
-export default function ChartDatePicker({ date, chartDates, maxDate, onChange }) {
+export default function ChartDatePicker({ date, chartDates, minDate, maxDate, onChange }) {
   const dateInputId = useId();
   const savedChartsId = useId();
   // The list shows the date only when that date has a chart of its own;
@@ -35,6 +36,7 @@ export default function ChartDatePicker({ date, chartDates, maxDate, onChange })
         id={dateInputId}
         type="date"
         value={date}
+        min={minDate}
         max={maxDate}
         onChange={(event) => onChange(event.target.value)}
         className={`${fieldClass()} min-w-0`}
