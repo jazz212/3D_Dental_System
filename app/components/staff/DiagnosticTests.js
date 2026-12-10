@@ -18,9 +18,27 @@ const deleteButtonClass =
 
 const COLUMNS = [
   { key: "toothNumber", label: "Tooth number", placeholder: "24" },
-  { key: "mobility", label: "Mobility", placeholder: "Grade I" },
+  {
+    key: "mobility",
+    label: "Mobility",
+    // Miller classification of tooth mobility
+    options: [
+      { value: "Grade 0", label: "Grade 0" },
+      { value: "Grade 1", label: "Grade 1" },
+      { value: "Grade 2", label: "Grade 2" },
+      { value: "Grade 3", label: "Grade 3" },
+    ],
+  },
   { key: "palpation", label: "Palpation", placeholder: "Tender" },
-  { key: "percussion", label: "Percussion", placeholder: "Positive" },
+  {
+    key: "percussion",
+    label: "Percussion",
+    options: [
+      { value: "Positive", label: "Positive" },
+      { value: "Negative", label: "Negative" },
+      { value: "Neutral", label: "Neutral" },
+    ],
+  },
   { key: "hotTest", label: "Hot test (duration)", placeholder: "3s" },
   { key: "coldTest", label: "Cold test (duration)", placeholder: "5s" },
 ];
@@ -28,9 +46,10 @@ const COLUMNS = [
 const emptyRow = () => ({
   id: crypto.randomUUID(),
   toothNumber: "",
-  mobility: "",
+  // Dropdown columns start on their first choice, since they have no blank option
+  mobility: "Grade 0",
   palpation: "",
-  percussion: "",
+  percussion: "Positive",
   hotTest: "",
   coldTest: "",
 });
@@ -102,14 +121,31 @@ function DiagnosticTable({ table, index, canRemove, onRemoveTable, onRowChange, 
               >
                 {COLUMNS.map((col) => (
                   <td key={col.key} className={tableCellClass}>
-                    <input
-                      type="text"
-                      className={fieldClass()}
-                      value={row[col.key]}
-                      placeholder={col.placeholder}
-                      aria-label={`${col.label}, row ${i + 1}`}
-                      onChange={(e) => onRowChange(table.id, row.id, col.key, e.target.value)}
-                    />
+                    {col.options ? (
+                      <select
+                        // Table cells shrink to fit, so without a floor the
+                        // longest choice ("Negative") gets cut off.
+                        className={`${fieldClass()} min-w-32`}
+                        value={row[col.key]}
+                        aria-label={`${col.label}, row ${i + 1}`}
+                        onChange={(e) => onRowChange(table.id, row.id, col.key, e.target.value)}
+                      >
+                        {col.options.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        className={fieldClass()}
+                        value={row[col.key]}
+                        placeholder={col.placeholder}
+                        aria-label={`${col.label}, row ${i + 1}`}
+                        onChange={(e) => onRowChange(table.id, row.id, col.key, e.target.value)}
+                      />
+                    )}
                   </td>
                 ))}
                 <td className={`${tableCellClass} text-center`}>

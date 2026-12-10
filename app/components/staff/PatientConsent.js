@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { Eraser } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { Eraser, Printer } from "lucide-react";
 import {
   fieldClass,
   labelClass,
@@ -20,19 +21,47 @@ const todayISO = () => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-// patientSignature is the drawn signature as a PNG data URL ("" = unsigned).
+// "2026-11-05" -> "November 5, 2026" for the printed form. Built from the
+// parts so the date is not shifted a day by time zones.
+const formatDate = (iso) => {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+};
+
+// Signatures are the drawn image as a PNG data URL ("" = unsigned).
+// needsGuardian: a minor, or a patient who cannot sign for themselves, gets a
+// parent/guardian signature as well.
 // Exported so the intake page can hold the state and pre-fill the name.
 export const createEmptyConsent = (patientName = "") => ({
   patientName,
   patientSignature: "",
   patientDate: todayISO(),
+  needsGuardian: false,
+  guardianName: "",
+  guardianRelationship: "",
+  guardianSignature: "",
+  guardianDate: todayISO(),
   witnessName: "",
+  witnessSignature: "",
   examinedBy: "",
   examinedDate: todayISO(),
 });
 
 /* ---------- Drawing surface: stylus, finger or mouse ---------- */
-function SignaturePad({ id, value, onChange, printedName, hasError, describedBy }) {
+function SignaturePad({
+  id,
+  value,
+  onChange,
+  printedName,
+  hasError,
+  describedBy,
+  signerLabel = "Patient's signature",
+}) {
   const canvasRef = useRef(null);
   const activePointer = useRef(null);
   const lastPoint = useRef(null);
@@ -169,7 +198,7 @@ function SignaturePad({ id, value, onChange, printedName, hasError, describedBy 
         id={id}
         ref={canvasRef}
         role="img"
-        aria-label={`Patient's signature drawing area. ${value ? "Signed." : "Not signed yet."}`}
+        aria-label={`${signerLabel} drawing area. ${value ? "Signed." : "Not signed yet."}`}
         aria-describedby={describedBy}
         className="absolute inset-0 h-full w-full cursor-crosshair touch-none rounded-lg"
         onPointerDown={handlePointerDown}
@@ -205,6 +234,153 @@ function Field({ id, label, error, className = "", ...inputProps }) {
   );
 }
 
+/* ---------- The paper form's wording, shared by the page and the printout ---------- */
+function ConsentStatement({ nameShown }) {
+  return (
+    <>
+      <p>
+        I,{" "}
+        <span className="inline-block min-w-48 border-b border-gray-400 px-1 text-center font-semibold">
+          {nameShown || " "}
+        </span>
+        , certify that the information that I have stated is true and
+        correct to the best of my knowledge.
+      </p>
+      <p>
+        I also consent to any dental procedure that will be rendered to me
+        by any dentist of {CLINIC_NAME}. I understand the procedures,
+        including the risks as the dentists explained to me. I also
+        understand that no warranty or guarantee of success can be given
+        and therefore, my attending dentist will not be liable to whatever
+        may happen to me before, during and after any dental procedure that
+        I will undertake.
+      </p>
+      <p>
+        Furthermore, I hereby consent {CLINIC_NAME} to use my data for
+        referrals to specialists. Also, I hereby allow/authorize{" "}
+        {CLINIC_NAME} to use, collect and process information for
+        legitimate purposes, specifically for consultation and allow
+        authorized personnel to process the information, store and save in
+        sufficiently secured and protected database, and even destroy the
+        same in accordance with the law, rules and regulations.
+      </p>
+    </>
+  );
+}
+
+/* ---------- Signature pad with its label, Clear button and error line ---------- */
+function SignatureField({ id, label, signerLabel, value, printedName, error, onChange }) {
+  const errorId = `${id}-error`;
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className={labelClass}>
+          {label}
+        </label>
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          disabled={!value}
+          className={`${secondaryButtonClass} flex items-center gap-2 text-sm`}
+        >
+          <Eraser aria-hidden="true" className="w-4 h-4" />
+          Clear
+        </button>
+      </div>
+      <div className="mt-2">
+        <SignaturePad
+          id={id}
+          value={value}
+          printedName={printedName}
+          signerLabel={signerLabel}
+          hasError={Boolean(error)}
+          describedBy={error ? errorId : undefined}
+          onChange={onChange}
+        />
+      </div>
+      {error && (
+        <p id={errorId} className="mt-1 text-sm text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ---------- One signature line on the printout ---------- */
+function PrintSignature({ signature, name, caption, extra }) {
+  return (
+    <div className="break-inside-avoid">
+      <div className="flex h-20 items-end justify-center">
+        {signature && (
+          // eslint-disable-next-line @next/next/no-img-element -- a data URL, nothing to optimise
+          <img src={signature} alt="" className="max-h-20 max-w-full object-contain" />
+        )}
+      </div>
+      <div className="border-b border-black" />
+      <p className="mt-1 text-center font-medium">{name || " "}</p>
+      <p className="text-center text-xs text-gray-600">{caption}</p>
+      {extra && <p className="mt-1 text-center text-xs">{extra}</p>}
+    </div>
+  );
+}
+
+/* ---------- Paper copy of the form, shown only when printing ----------
+   Rendered straight into <body>: the dashboard layout scrolls inside a
+   fixed-height box, which would otherwise cut the printout to one page. */
+function PrintableConsent({ data, nameShown }) {
+  // document.body only exists in the browser: false on the server, true after.
+  const inBrowser = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+  if (!inBrowser) return null;
+
+  return createPortal(
+    <div className="consent-print-sheet hidden print:block bg-white p-8 text-sm leading-relaxed text-black">
+      {/* While printing, hide the rest of the app and leave only this sheet. */}
+      <style>{`@media print { body > :not(.consent-print-sheet) { display: none !important; } }`}</style>
+      <h1 className="text-center text-xl font-bold">{CLINIC_NAME}</h1>
+      <h2 className="mt-1 text-center text-lg font-semibold">Patient Consent</h2>
+
+      <div className="mt-6 flex flex-col gap-3 text-justify">
+        <ConsentStatement nameShown={nameShown} />
+      </div>
+
+      <div className="mt-10 grid grid-cols-2 gap-x-12 gap-y-8">
+        <PrintSignature
+          signature={data.patientSignature}
+          name={nameShown}
+          caption="Patient's signature over printed name"
+          extra={`Date: ${formatDate(data.patientDate)}`}
+        />
+        {data.needsGuardian && (
+          <PrintSignature
+            signature={data.guardianSignature}
+            name={data.guardianName.trim()}
+            caption={`Parent/guardian's signature over printed name${
+              data.guardianRelationship.trim() ? ` (${data.guardianRelationship.trim()})` : ""
+            }`}
+            extra={`Date: ${formatDate(data.guardianDate)}`}
+          />
+        )}
+        <PrintSignature
+          signature={data.witnessSignature}
+          name={data.witnessName.trim()}
+          caption="Witness's signature over printed name"
+        />
+        <PrintSignature
+          name={data.examinedBy.trim()}
+          caption="Examined by"
+          extra={`Date: ${formatDate(data.examinedDate)}`}
+        />
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 // saving disables the Save button while the parent writes to the database.
 export default function PatientConsent({ value, onChange, onSave, onDiscard, saving = false }) {
   const [internal, setInternal] = useState(() => createEmptyConsent());
@@ -217,8 +393,15 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard, sav
   const handleSave = () => {
     const nextErrors = {};
     if (!data.patientName.trim()) nextErrors.patientName = "Enter the patient's full name.";
-    if (!data.patientSignature) nextErrors.patientSignature = "The patient needs to sign.";
+    // When a parent/guardian signs for the patient (e.g. a young child), the
+    // patient's own signature becomes optional.
+    if (!data.patientSignature && !data.needsGuardian) nextErrors.patientSignature = "The patient needs to sign.";
     if (!data.patientDate) nextErrors.patientDate = "Enter the date the patient signed.";
+    if (data.needsGuardian) {
+      if (!data.guardianName.trim()) nextErrors.guardianName = "Enter the parent/guardian's full name.";
+      if (!data.guardianSignature) nextErrors.guardianSignature = "The parent/guardian needs to sign.";
+      if (!data.guardianDate) nextErrors.guardianDate = "Enter the date the parent/guardian signed.";
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     onSave?.(data);
@@ -260,32 +443,7 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard, sav
           {/* The paper form's wording, split at its natural breaks and
               justified like the printed page. */}
           <div className="mt-4 flex flex-col gap-3 rounded-lg border border-gray-200 bg-gray-50 p-5 leading-relaxed text-gray-800 sm:text-justify">
-            <p>
-              I,{" "}
-              <span className="inline-block min-w-48 border-b border-gray-400 px-1 text-center font-semibold">
-                {nameShown || " "}
-              </span>
-              , certify that the information that I have stated is true and
-              correct to the best of my knowledge.
-            </p>
-            <p>
-              I also consent to any dental procedure that will be rendered to me
-              by any dentist of {CLINIC_NAME}. I understand the procedures,
-              including the risks as the dentists explained to me. I also
-              understand that no warranty or guarantee of success can be given
-              and therefore, my attending dentist will not be liable to whatever
-              may happen to me before, during and after any dental procedure that
-              I will undertake.
-            </p>
-            <p>
-              Furthermore, I hereby consent {CLINIC_NAME} to use my data for
-              referrals to specialists. Also, I hereby allow/authorize{" "}
-              {CLINIC_NAME} to use, collect and process information for
-              legitimate purposes, specifically for consultation and allow
-              authorized personnel to process the information, store and save in
-              sufficiently secured and protected database, and even destroy the
-              same in accordance with the law, rules and regulations.
-            </p>
+            <ConsentStatement nameShown={nameShown} />
           </div>
         </section>
 
@@ -346,6 +504,75 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard, sav
             </div>
           </div>
 
+          {/* Parent/guardian: for minors, or patients who cannot sign for themselves */}
+          <div className="mt-6 border-t border-gray-200 pt-6">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#00685F]"
+                checked={data.needsGuardian}
+                onChange={(e) => setField("needsGuardian", e.target.checked)}
+              />
+              <span className={labelClass}>
+                Needs a parent/guardian signature (minor, or patient cannot sign)
+              </span>
+            </label>
+
+            {data.needsGuardian && (
+              <div className="grid grid-cols-1 gap-6 mt-4 lg:grid-cols-2">
+                <SignatureField
+                  id="consent-guardian-signature"
+                  label="Parent/guardian's signature over printed name"
+                  signerLabel="Parent/guardian's signature"
+                  value={data.guardianSignature}
+                  printedName={data.guardianName.trim()}
+                  error={errors.guardianSignature}
+                  onChange={(sig) => setField("guardianSignature", sig)}
+                />
+                <div className="flex flex-col gap-4 lg:pt-9">
+                  <Field
+                    id="consent-guardian-name"
+                    label="Parent/guardian's full name"
+                    type="text"
+                    value={data.guardianName}
+                    placeholder="Full name"
+                    maxLength={120}
+                    error={errors.guardianName}
+                    onChange={(e) => setField("guardianName", e.target.value)}
+                  />
+                  <Field
+                    id="consent-guardian-relationship"
+                    label="Relationship to patient"
+                    type="text"
+                    value={data.guardianRelationship}
+                    placeholder="Mother, Father, Legal guardian…"
+                    maxLength={60}
+                    onChange={(e) => setField("guardianRelationship", e.target.value)}
+                  />
+                  <Field
+                    id="consent-guardian-date"
+                    label="Date"
+                    type="date"
+                    value={data.guardianDate}
+                    error={errors.guardianDate}
+                    onChange={(e) => setField("guardianDate", e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 mt-6 border-t border-gray-200 pt-6 lg:grid-cols-2">
+            <SignatureField
+              id="consent-witness-signature"
+              label="Witness's signature over printed name"
+              signerLabel="Witness's signature"
+              value={data.witnessSignature}
+              printedName={data.witnessName.trim()}
+              onChange={(sig) => setField("witnessSignature", sig)}
+            />
+          </div>
+
           <div className="grid grid-cols-1 gap-4 mt-6 border-t border-gray-200 pt-6 sm:grid-cols-2 lg:gap-6">
             <Field
               id="consent-examined-by"
@@ -366,6 +593,15 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard, sav
           </div>
 
           <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4 sm:gap-4">
+            {/* Optional: a paper copy for the patient or the clinic's files */}
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className={`${secondaryButtonClass} flex items-center gap-2`}
+            >
+              <Printer aria-hidden="true" className="w-4 h-4" />
+              Print
+            </button>
             <button type="button" onClick={handleDiscard} disabled={saving} className={secondaryButtonClass}>
               Discard changes
             </button>
@@ -375,6 +611,8 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard, sav
           </div>
         </section>
       </div>
+
+      <PrintableConsent data={data} nameShown={nameShown} />
     </div>
   );
 }
