@@ -11,6 +11,7 @@ import {
   Eye,
   Pencil,
   Plus,
+  Printer,
   ScanBox,
 } from "lucide-react";
 import { fetchPatientRecord } from "@/lib/patients";
@@ -18,13 +19,14 @@ import { formatStoredAge } from "@/lib/age";
 import { fetchPatientAppointments } from "@/lib/appointments";
 import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
 import { fetchPatientImages } from "@/lib/patientImages";
-import { fetchLatestConsent } from "@/lib/patientConsents";
+import { fetchConsentForPrint, fetchLatestConsent } from "@/lib/patientConsents";
 import { fetchDiagnosticTests } from "@/lib/diagnosticTests";
 import { buildPatientTimeline } from "@/lib/patientTimeline";
 import AddAppointmentPopup from "./AddAppointmentPopup";
 import AppointmentDetailsPopup from "./AppointmentDetailsPopup";
 import EditAppointmentPopup from "./EditAppointmentPopup";
 import PatientImagingGallery, { ImageLightbox, ImageThumbnail } from "./PatientImagingGallery";
+import { PrintableConsent } from "./PatientConsent";
 import {
   panelClass,
   primaryButtonClass,
@@ -456,10 +458,92 @@ function ConsentLine({ consent, loadState }) {
     consent.examined_by ? `examined by ${consent.examined_by}` : null,
   ].filter(Boolean);
   return (
-    <p className="mt-4 flex items-center gap-2 text-sm text-gray-700">
-      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00685F]" aria-hidden="true" />
-      <span>Consent on file: {details.join(", ")}.</span>
-    </p>
+    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <p className="flex items-center gap-2 text-sm text-gray-700">
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00685F]" aria-hidden="true" />
+        <span>Consent on file: {details.join(", ")}.</span>
+      </p>
+      <PrintConsentButton consentId={consent.id} />
+    </div>
+  );
+}
+
+// Prints the saved consent on the same paper form the intake page prints.
+// The signatures are fetched only when staff click: with up to three
+// signature images a consent can be about 3 MB, too heavy to load with
+// every record page.
+function PrintConsentButton({ consentId }) {
+  const [isFetching, setIsFetching] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  // The consent in the intake form's shape while its paper copy is on the
+  // page, null the rest of the time.
+  const [printData, setPrintData] = useState(null);
+
+  useEffect(() => {
+    if (!printData) return;
+    // Set when staff leave the page before the images finish loading.
+    let cancelled = false;
+
+    // The sheet is removed when the print dialog closes, not right after
+    // window.print(): some browsers (e.g. iPad Safari) return from print()
+    // while the dialog is still open. Once it's gone, Ctrl+P prints the
+    // record page as before.
+    const removeSheet = () => setPrintData(null);
+    window.addEventListener("afterprint", removeSheet);
+
+    // The sheet is hidden on screen, so its signature images may still be
+    // loading when it's added; printing then can show blank signatures in the
+    // first preview. An image that fails to decode doesn't block the print.
+    const printWhenSignaturesLoaded = async () => {
+      const signatureImages = document.querySelectorAll(".consent-print-sheet img");
+      await Promise.all(
+        Array.from(signatureImages).map((image) => image.decode().catch(() => {})),
+      );
+      if (!cancelled) window.print();
+    };
+    printWhenSignaturesLoaded();
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("afterprint", removeSheet);
+    };
+  }, [printData]);
+
+  const handlePrintClick = async () => {
+    setIsFetching(true);
+    setLoadFailed(false);
+    try {
+      const consentForPrint = await fetchConsentForPrint(consentId);
+      setPrintData(consentForPrint);
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setIsFetching(false);
+    }
+  };
+
+  // Disabled until the print dialog closes, so a second click can't fetch
+  // the consent again.
+  const isBusy = isFetching || printData !== null;
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={handlePrintClick}
+        disabled={isBusy}
+        className={`${secondaryButtonClass} flex items-center gap-2 text-sm`}
+      >
+        <Printer className="h-4 w-4" aria-hidden="true" />
+        {isFetching ? "Loading..." : "Print consent"}
+      </button>
+      {loadFailed && (
+        <p role="alert" className="mt-1 text-sm text-red-600">
+          The consent couldn&apos;t be loaded for printing. Check your connection and try again.
+        </p>
+      )}
+      {printData && <PrintableConsent data={printData} nameShown={printData.patientName.trim()} />}
+    </div>
   );
 }
 

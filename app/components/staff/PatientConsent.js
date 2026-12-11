@@ -328,7 +328,7 @@ function PrintSignature({ signature, name, caption, extra }) {
 /* ---------- Paper copy of the form, shown only when printing ----------
    Rendered straight into <body>: the dashboard layout scrolls inside a
    fixed-height box, which would otherwise cut the printout to one page. */
-function PrintableConsent({ data, nameShown }) {
+export function PrintableConsent({ data, nameShown }) {
   // document.body only exists in the browser: false on the server, true after.
   const inBrowser = useSyncExternalStore(
     () => () => {},
