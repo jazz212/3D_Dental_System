@@ -6,83 +6,84 @@ import {
   CLINIC_PHONE_LINK,
 } from "@/lib/clinicContact";
 import ClinicHoursText from "./ClinicHoursText";
+import { focusRingClass } from "./publicStyles";
 
-// The main pages come first: on phones the footer is the second place to
-// find them, after the header menu.
+// Read across in two columns: the patient pages first, the rest after.
+// Home is left out because the header's logo already leads there.
+// "/" is the public website, so Staff login is the staff's way in from here.
 const footerLinks = [
-  { label: "Home", href: "/" },
   { label: "Services", href: "/services" },
-  { label: "About Us", href: "/about-us" },
-  { label: "Book Appointment", href: "/appointments" },
-  { label: "Location", href: "/location" },
+  { label: "Request a visit", href: "/appointments" },
+  { label: "About & Location", href: "/about-us" },
   { label: "Contact Support", href: "/contact-support" },
   { label: "Privacy Policy", href: "/privacy-policy" },
   { label: "Terms of Service", href: "/terms-of-service" },
+  { label: "Staff login", href: "/login" },
 ];
 
-// min-h-11 makes each link a comfortable tap target on phones (44px).
-const footerLinkClass =
-  "inline-flex min-h-11 items-center text-sm text-[#1F2D28] underline decoration-transparent underline-offset-4 transition-all duration-200 hover:text-[#1F4A3D] hover:decoration-[#1F4A3D]";
+// min-h-11 makes each link a comfortable tap target on phones (44px). The
+// underline is always there but transparent, so it appears on hover without
+// moving the text.
+const footerLinkBaseClass = `inline-flex min-h-11 items-center rounded-lg text-[15px] underline decoration-transparent underline-offset-4 transition-colors duration-200 hover:decoration-current motion-reduce:transition-none ${focusRingClass}`;
+const footerPageLinkClass = footerLinkBaseClass + " text-[#374151] hover:text-[#00685F]";
+// The ways to reach the clinic stand out in teal, like the rest of the site's actions.
+const footerContactLinkClass = footerLinkBaseClass + " font-bold text-[#00685F] hover:text-[#004D45]";
 
-const footerHeadingClass = "font-display text-lg text-[#1F4A3D]";
+const footerHeadingClass = "font-heading text-lg font-bold text-[#111827]";
+const footerTextClass = "mt-2 text-[15px] text-[#4B5563]";
 
 // Every public page ends with the clinic's essentials (where, when, how to
 // reach it) side by side, then the page links, instead of a centred stack.
 export default function Footer() {
   return (
-    // Side padding sits inside the max-width boxes, as in the header, so the
+    // Side padding sits inside the max-width box, as in the header, so the
     // footer's left edge lines up with the page content above it.
-    <footer className="paper border-t border-[#E6DFCB] pt-10 pb-6">
-      <div className="mx-auto grid max-w-7xl gap-8 px-5 sm:px-8 md:grid-cols-3">
-        <div>
-          <h2 className={footerHeadingClass}>ToothPeak Dental Clinic</h2>
-          <p className="mt-2 max-w-xs text-sm text-gray-700">{CLINIC_ADDRESS}</p>
-          <a
-            href={CLINIC_DIRECTIONS_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={footerLinkClass + " font-semibold"}
-          >
-            Get directions
-          </a>
+    <footer className="border-t border-[#E5E7EB] bg-white pt-12 pb-8">
+      <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        <div className="grid gap-8 md:grid-cols-3 lg:gap-16">
+          <div>
+            <h2 className={footerHeadingClass}>ToothPeak Dental Clinic</h2>
+            <p className={`${footerTextClass} max-w-xs`}>{CLINIC_ADDRESS}</p>
+            <div className="mt-1 flex flex-col items-start">
+              <a href={CLINIC_PHONE_LINK} className={footerContactLinkClass + " tabular-nums"}>
+                {CLINIC_PHONE}
+              </a>
+              <a
+                href={CLINIC_DIRECTIONS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={footerContactLinkClass}
+              >
+                Get directions
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </div>
+          </div>
+
+          <div>
+            <h2 className={footerHeadingClass}>Hours</h2>
+            <p className={`${footerTextClass} tabular-nums`}>
+              <ClinicHoursText />
+            </p>
+          </div>
+
+          <nav aria-label="Footer">
+            <ul className="grid grid-cols-2 gap-x-6">
+              {footerLinks.map(({ label, href }) => (
+                <li key={href}>
+                  <Link href={href} className={footerPageLinkClass}>
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
 
-        <div>
-          <h2 className={footerHeadingClass}>Hours</h2>
-          <p className="mt-2 text-sm tabular-nums text-gray-700">
-            <ClinicHoursText />
-          </p>
-          <a href={CLINIC_PHONE_LINK} className={footerLinkClass + " font-semibold"}>
-            Call {CLINIC_PHONE}
-          </a>
-        </div>
-
-        <nav aria-label="Footer">
-          <h2 className={footerHeadingClass}>Pages</h2>
-          <ul className="mt-1 grid grid-cols-2 gap-x-6">
-            {footerLinks.map(({ label, href }) => (
-              <li key={label}>
-                <Link href={href} className={footerLinkClass}>
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
-
-      <div className="mx-auto mt-8 max-w-7xl px-5 sm:px-8">
-        <div className="flex flex-col gap-1 border-t border-[#E6DFCB] pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-sm text-gray-700">
-            © {new Date().getFullYear()} ToothPeak Dental Clinic. Precision Care, Natural Smiles.
-          </span>
-          {/* "/" is the public website, so staff need a way in from here.
-              Kept apart from the patient links so patients don't mistake it
-              for something meant for them. */}
-          <Link href="/login" className={footerLinkClass}>
-            Staff login
-          </Link>
-        </div>
+        {/* No tagline after the name: the clinic hasn't confirmed one (PRODUCT.md). */}
+        <p className="mt-8 border-t border-[#E5E7EB] pt-5 text-sm text-[#4B5563]">
+          © {new Date().getFullYear()} ToothPeak Dental Clinic
+        </p>
       </div>
     </footer>
   );

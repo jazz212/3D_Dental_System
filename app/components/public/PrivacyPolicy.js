@@ -25,6 +25,12 @@ const sections = [
     ],
   },
   {
+    title: "Maps on Our Website",
+    body: [
+      "The home page and the About & Location page show a map from Google Maps. When the map loads, your browser connects to Google, which receives your IP address and browser details and may set cookies under Google's own Privacy Policy. Nothing you type into our forms is sent to Google.",
+    ],
+  },
+  {
     title: "Data Privacy Act of 2012",
     body: [
       "We process personal and health information in line with the Data Privacy Act of 2012 (Republic Act No. 10173) and the rules of the National Privacy Commission. Health information is sensitive personal information, so we only collect what we need to arrange and provide your care, and we ask for your consent before you send an appointment request. If you believe your data has been mishandled, you may also file a complaint with the National Privacy Commission.",
