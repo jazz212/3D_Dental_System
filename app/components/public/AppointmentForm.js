@@ -15,6 +15,8 @@ import { useClinicHours } from "@/lib/useClinicHours";
 // field checks inside submit_appointment_request.
 const DATABASE_CHECK_FAILED = "P0001";
 
+// Saved joined with ", ", and submit_appointment_request accepts exactly
+// these labels, so a label can't contain ", " and a new one needs a migration.
 const TREATMENT_OPTIONS = [
   "General Checkup & Cleaning",
   "Teeth Whitening",
@@ -23,6 +25,10 @@ const TREATMENT_OPTIONS = [
   "Tooth Extraction",
   "Braces / Orthodontics Consultation",
   "Dental Implant Consultation",
+  "Wisdom Tooth Surgery",
+  "Veneers / Crowns & Bridges",
+  "Complete & Partial Dentures",
+  "X-Ray Services",
   "Other / Not Sure",
 ];
 
