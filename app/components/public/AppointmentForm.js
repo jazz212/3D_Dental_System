@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowRight, Calendar, ChevronDown, Clock } from "lucide-react";
 import { focusRingClass, primaryButtonClass, sideHeadingClass } from "./publicStyles";
 import { submitAppointmentRequest } from "@/lib/appointmentRequests";
+import { BOOKING_REASONS } from "@/lib/bookingReasons";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
 import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
@@ -15,22 +16,6 @@ import { useClinicHours } from "@/lib/useClinicHours";
 // field checks inside submit_appointment_request.
 const DATABASE_CHECK_FAILED = "P0001";
 
-// Saved joined with ", ", and submit_appointment_request accepts exactly
-// these labels, so a label can't contain ", " and a new one needs a migration.
-const TREATMENT_OPTIONS = [
-  "General Checkup & Cleaning",
-  "Teeth Whitening",
-  "Dental Filling",
-  "Root Canal Treatment",
-  "Tooth Extraction",
-  "Braces / Orthodontics Consultation",
-  "Dental Implant Consultation",
-  "Wisdom Tooth Surgery",
-  "Veneers / Crowns & Bridges",
-  "Complete & Partial Dentures",
-  "X-Ray Services",
-  "Other / Not Sure",
-];
 
 // label is also the value saved; the database accepts exactly these three.
 // endTime lets today's windows that are already over be greyed out.
@@ -356,7 +341,7 @@ export default function AppointmentForm() {
             errors.reasons ? "border-red-600" : "border-[#D1D5DB]"
           }`}
         >
-          {TREATMENT_OPTIONS.map((t, index) => (
+          {BOOKING_REASONS.map((t, index) => (
             // Each row is at least 44px tall so it's easy to tap on a phone.
             <label
               key={t}
