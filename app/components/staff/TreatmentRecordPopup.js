@@ -89,7 +89,7 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
     // One fixed sentence, so the wording doesn't depend on how many are wrong.
     setToothError(
       invalid.length > 0
-        ? `Not valid FDI tooth numbers: ${invalid.join(", ")}. Use 11–18, 21–28, 31–38 or 41–48.`
+        ? `Not valid FDI tooth numbers: ${invalid.join(", ")}. Use 11–48 for adult teeth (last digit 1–8) or 51–85 for baby teeth (last digit 1–5).`
         : null,
     );
     if (Object.values(nextErrors).some(Boolean)) return;

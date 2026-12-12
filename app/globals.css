@@ -6,24 +6,32 @@
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* The public site's typefaces, as the `font-display` (headings, Varela
-   Round) and `font-body` (text, Nunito Sans) classes. The variables are set by
-   next/font in app/(public)/layout.js, so these only take effect on public
-   pages; the dashboard keeps the system font. */
-@theme inline {
-  --font-display: var(--font-varela), ui-rounded, ui-sans-serif, system-ui, sans-serif;
-  --font-body: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+/* Plain zeros on the public site. Atkinson Hyperlegible Next only has a
+   slashed zero (0 with a line through it), which the clinic didn't want
+   (2026-12-11), and it has no setting to turn the line off. This file holds
+   just one character, Figtree's "0" (Figtree: SIL Open Font License,
+   weights 300–900, 1.3 KB), and unicode-range U+0030 makes the browser use
+   it only for that character; every other letter and digit stays Atkinson.
+   font-weight declares only 400–800, the weights the body text uses.
+   Listed first in --font-body below. Served from this site, like the other
+   fonts, so a patient's phone sends no request to Google. */
+@font-face {
+  font-family: "Plain Zero";
+  src: url("/fonts/figtree-zero.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0030;
 }
 
-/* Paper: the cream of the clinic's logo (#F8F4EB) with a faint grain, so the
-   public header and the home page feel printed rather than flat, and the
-   logo's own cream background melts into it. Two layers of generated noise:
-   fine fibres, and a soft mottling. Use as the `paper` class. */
-@utility paper {
-  background-color: #f8f4eb;
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.36 0 0 0 0 0.30 0 0 0 0 0.20 0 0 0 0.10 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.38 0 0 0 0 0.25 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+/* The public site's typeface, Atkinson Hyperlegible Next, as the
+   `font-body` class. The variable is set by next/font in
+   app/(public)/layout.js, so it only takes effect on public pages; the
+   dashboard keeps the system font. `font-heading` is Oswald, the
+   logo-like face the public headings use (same layout.js). */
+@theme inline {
+  --font-body: "Plain Zero", var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-oswald), ui-sans-serif, system-ui, sans-serif;
 }
 
 /*for the buttons in the calendar to be green cant change fullcalendar css using tailwind*/
@@ -63,4 +71,13 @@
 }
 .fc .fc-day-past .fc-daygrid-day-number {
   color: #9ca3af;
+}
+
+/* The appointment dot and its hover card (CalendarDayDot) sit beside the
+   day number. FullCalendar gives every day number z-index 4, which makes
+   each one its own layer, so the next day's number and dot would be drawn
+   on top of an open card. The calendar draws no events, so the numbers
+   don't need to sit above anything. */
+.fc .fc-daygrid-day-number {
+  z-index: auto;
 }

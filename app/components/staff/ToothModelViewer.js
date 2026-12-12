@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -12,7 +12,14 @@ import {
   presetNamesFor,
 } from "@/lib/cavityClasses";
 import { makeWisdomTooth } from "./wisdomTeeth";
-import { loadPresetOverlays, makeOverlayMeshes, overlayMaterial, overlayUrlFor, PRESETS_VERSION } from "./presetOverlays";
+import {
+  createOverlayMaterial,
+  loadPresetOverlays,
+  makeOverlayMeshes,
+  overlayUrlFor,
+  PRESETS_VERSION,
+  sharedCopyOf,
+} from "./presetOverlays";
 
 // BodyParts3D 3.0 teeth, from Kevin Moerman's copy of the dataset
 // (github.com/Kevin-Mattheus-Moerman/BodyParts3D). Each file is one tooth,
@@ -32,28 +39,36 @@ const TOOTH_FILES = {
   45: "FMA55695", 46: "FMA55705", 47: "FMA55706",
 };
 
+// FDI baby tooth number -> file name. The baby teeth were modelled by our
+// team (scripts/remodeled-teeth), have no FMA id, and are named after their
+// FDI number instead. Children have no wisdom teeth, so none are added.
+const BABY_TOOTH_FILES = {
+  51: "baby_51", 52: "baby_52", 53: "baby_53", 54: "baby_54", 55: "baby_55",
+  61: "baby_61", 62: "baby_62", 63: "baby_63", 64: "baby_64", 65: "baby_65",
+  71: "baby_71", 72: "baby_72", 73: "baby_73", 74: "baby_74", 75: "baby_75",
+  81: "baby_81", 82: "baby_82", 83: "baby_83", 84: "baby_84", 85: "baby_85",
+};
+
 // The 3D class presets, made for these exact STL files. Findings are shown
 // with each tooth's smooth preset overlays (see presetOverlays.js), loaded
 // the first time a tooth gets a finding. presets.json lists, for each tooth
-// (by FMA id) and preset, the triangles it covers as [firstTriangle, count]
+// (by FDI number) and preset, the triangles it covers as [firstTriangle, count]
 // ranges: those triangles are coloured instead only if a tooth's overlays
 // can't be loaded (the edges come out stair-stepped).
 const PRESETS_URL = `/models/bodyparts3d/presets.json?v=${PRESETS_VERSION}`;
 
 // How much wider the upper arch is shown than the lower one. The dentist
 // asked for the upper arch to look slightly bigger, as in a real mouth where
-// the upper teeth close over the lower ones. Our models have it the other
-// way round (upper ~58 mm wide, lower ~62 mm), so the upper arch is scaled
-// until it is this much wider than the lower.
+// the upper teeth close over the lower ones. Our adult models have it the
+// other way round (upper ~58 mm wide, lower ~62 mm), so the upper arch is
+// scaled until it is this much wider than the lower (for the baby teeth too,
+// whatever their own widths are).
 const UPPER_ARCH_WIDTH_RATIO = 1.05;
 
 // A press that moves further than this (in pixels) is a drag to rotate,
 // not a click on a tooth.
 const CLICK_MOVE_LIMIT = 5;
 
-// One material for every tooth: each triangle's colour (enamel, the hint
-// tint or a finding) comes from the tooth's own colour attribute.
-const toothMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
 const ENAMEL_COLOR = "#F4EFE3";
 
 // THREE.Color converts the sRGB hex codes to the linear values a colour
@@ -81,6 +96,8 @@ function hintTintFor(hex) {
 // Renders the teeth in a WebGL canvas that fills its parent, starting from
 // the biting surfaces (occlusal view). Drag to rotate, scroll or pinch to zoom.
 // arch: "upper", "lower" or "both". findings: marks to draw.
+// dentition: "adult" (teeth 11-48) or "baby" (teeth 51-85). It is read when
+// the teeth load, so give the viewer a new key to switch sets.
 // selectedFinding: the chosen { classId, conditionId, pickerGroupId }, or null. While one
 // is chosen, clicks place it and the teeth it can go on are tinted its colour.
 // resetKey: change it to put the camera back to the starting view.
@@ -89,6 +106,7 @@ function hintTintFor(hex) {
 // a tooth was clicked / double-clicked. keepChoice is true for Shift-click.
 export default function ToothModelViewer({
   arch = "upper",
+  dentition = "adult",
   findings = [],
   selectedFinding = null,
   resetKey = "",
@@ -107,7 +125,15 @@ export default function ToothModelViewer({
     onToothDoubleClickRef.current = onToothDoubleClick;
   }, [onToothClick, onToothDoubleClick]);
 
-  useEffect(() => {
+  // A layout effect, not a plain effect, because of when its cleanup runs:
+  // React runs a layout effect's cleanup while the canvas is still on the
+  // page, a plain effect's cleanup only after the canvas has been taken out.
+  // OrbitControls (three r186) adds a keydown listener to the document and,
+  // in controls.dispose(), removes it from canvas.getRootNode(), which is
+  // the document only while the canvas is still on the page. With a plain
+  // effect the listener stayed on the document and kept every closed chart's
+  // renderer (and its WebGL context) alive.
+  useLayoutEffect(() => {
     let ignore = false;
     const viewer = createViewer(containerRef.current, {
       onClick: (toothNumber, options) => onToothClickRef.current?.(toothNumber, options),
@@ -115,10 +141,10 @@ export default function ToothModelViewer({
     });
     viewerRef.current = viewer;
 
-    loadDentition()
-      .then((arches) => {
+    loadToothTemplates(dentition)
+      .then((toothTemplates) => {
         if (ignore) return;
-        viewer.showModel(arches);
+        viewer.showModel(toothTemplates);
         setLoadState("ready");
       })
       .catch(() => {
@@ -129,7 +155,7 @@ export default function ToothModelViewer({
       ignore = true;
       viewer.dispose();
     };
-  }, []);
+  }, [dentition]);
 
   useEffect(() => {
     if (loadState === "ready") viewerRef.current.showFindings(findings);
@@ -166,36 +192,101 @@ export default function ToothModelViewer({
   );
 }
 
-// Loads every tooth at once, one group per arch: { upper, lower }. Each mesh
-// is named "tooth-<FDI number>" so a tooth can be found by its chart number.
-async function loadDentition() {
-  const loader = new STLLoader();
-  const entries = Object.entries(TOOTH_FILES);
-  const [loaded, presetManifest] = await Promise.all([
-    // The STLs carry PRESETS_VERSION too, so a browser never pairs a cached
-    // old tooth with new overlays and face lists made for a remodeled one.
-    Promise.all(entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl?v=${PRESETS_VERSION}`))),
-    fetch(PRESETS_URL).then((response) => {
+// dentition ("adult" or "baby") -> promise of its tooth templates, built
+// once per page session (files downloaded and turned into geometry, normals,
+// wisdom teeth, preset lookups). Opening the chart again, or switching the
+// chart date back and forth across the 7th birthday, then reuses them
+// instead of doing all of that again. Each viewer draws its own copies of
+// the templates (see makeArches), never the templates themselves.
+// The price: the vertex arrays stay in memory for the session (roughly
+// 23 MB for the adult set, 16 MB for the baby set).
+const dentitionCache = new Map();
+
+function loadToothTemplates(dentition) {
+  if (!dentitionCache.has(dentition)) {
+    const loading = buildToothTemplates(dentition);
+    // A failed load isn't kept, so the next open tries again.
+    loading.catch(() => dentitionCache.delete(dentition));
+    dentitionCache.set(dentition, loading);
+  }
+  return dentitionCache.get(dentition);
+}
+
+// presets.json serves both dentitions, so it is fetched once per session and
+// its parsed contents (about 0.5 MB) are kept for the session.
+let presetManifestLoading = null;
+
+function loadPresetManifest() {
+  if (!presetManifestLoading) {
+    presetManifestLoading = fetch(PRESETS_URL).then((response) => {
       if (!response.ok) throw new Error(`Could not load ${PRESETS_URL} (${response.status})`);
       return response.json();
-    }),
-  ]);
-  const presetsByFile = new Map(presetManifest.teeth.map((entry) => [entry.fma, entry]));
-  const geometryByNumber = new Map(entries.map(([number], index) => [Number(number), loaded[index]]));
-  addWisdomTeeth(geometryByNumber);
+    });
+    // A failed load isn't kept, so the next open tries again.
+    presetManifestLoading.catch(() => (presetManifestLoading = null));
+  }
+  return presetManifestLoading;
+}
 
+// Every tooth of the dentition, ready to be drawn by any viewer:
+// [{ toothNumber, template, presetFaces, overlaySource }].
+async function buildToothTemplates(dentition) {
+  const isAdult = dentition === "adult";
+  const toothFiles = isAdult ? TOOTH_FILES : BABY_TOOTH_FILES;
+  const [geometryByNumber, presetManifest] = await Promise.all([
+    loadToothGeometries(toothFiles),
+    loadPresetManifest(),
+  ]);
+  // By FDI number, because baby entries have no FMA id.
+  const presetsByNumber = new Map(presetManifest.teeth.map((entry) => [entry.fdi, entry]));
+  if (isAdult) addWisdomTeeth(geometryByNumber);
+
+  return [...geometryByNumber].map(([toothNumber, template]) => {
+    template.computeVertexNormals();
+    // Measured once here, so the copies every viewer draws get them without
+    // walking the vertices again.
+    template.computeBoundingBox();
+    template.computeBoundingSphere();
+    return {
+      toothNumber,
+      template,
+      presetFaces: presetFacesFor(toothNumber, template, presetsByNumber),
+      overlaySource: overlaySourceFor(toothNumber, template, toothFiles),
+    };
+  });
+}
+
+// Downloads the teeth files: Map(FDI number -> BufferGeometry). The only
+// place that knows the teeth come as STL files.
+async function loadToothGeometries(toothFiles) {
+  const loader = new STLLoader();
+  const entries = Object.entries(toothFiles);
+  // The STLs carry PRESETS_VERSION too, so a browser never pairs a cached
+  // old tooth with new overlays and face lists made for a remodeled one.
+  const loaded = await Promise.all(
+    entries.map(([, fileName]) => loader.loadAsync(`${TEETH_FOLDER}/${fileName}.stl?v=${PRESETS_VERSION}`))
+  );
+  return new Map(entries.map(([number], index) => [Number(number), loaded[index]]));
+}
+
+// One viewer's own tooth meshes, one group per arch: { upper, lower }. Each
+// mesh is named "tooth-<FDI number>" so a tooth can be found by its chart
+// number. Its geometry is a sharedCopyOf the template plus a colour
+// attribute of its own, because each viewer paints its teeth (hint tint,
+// findings) on its own.
+function makeArches(toothTemplates, toothMaterial) {
   // BodyParts3D is Z-up with the face towards -Y; three.js is Y-up. Turning
   // -90 degrees about X stands the teeth upright, facing +Z (the camera).
   const arches = { upper: new THREE.Group(), lower: new THREE.Group() };
   Object.values(arches).forEach((arch) => (arch.rotation.x = -Math.PI / 2));
 
-  geometryByNumber.forEach((geometry, toothNumber) => {
-    geometry.computeVertexNormals();
+  toothTemplates.forEach(({ toothNumber, template, presetFaces, overlaySource }) => {
+    const geometry = sharedCopyOf(template);
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(geometry.getAttribute("position").count * 3, 3));
     const tooth = new THREE.Mesh(geometry, toothMaterial);
     tooth.name = `tooth-${toothNumber}`;
-    tooth.userData.presetFaces = presetFacesFor(toothNumber, geometry, presetsByFile);
-    tooth.userData.overlaySource = overlaySourceFor(toothNumber, geometry);
+    tooth.userData.presetFaces = presetFaces;
+    tooth.userData.overlaySource = overlaySource;
     tooth.userData.overlayState = "none"; // none | loading | ready | failed
     paintTooth(tooth, colorFor(ENAMEL_COLOR), []);
     arches[isLowerTooth(toothNumber) ? "lower" : "upper"].add(tooth);
@@ -208,9 +299,9 @@ async function loadDentition() {
 // second molar's presets. Face numbers only fit the exact file they were
 // made from, so a tooth whose triangle count doesn't match gets none rather
 // than colours in the wrong places.
-function presetFacesFor(toothNumber, geometry, presetsByFile) {
+function presetFacesFor(toothNumber, geometry, presetsByNumber) {
   const sourceNumber = toothNumber % 10 === 8 ? toothNumber - 1 : toothNumber;
-  const entry = presetsByFile.get(TOOTH_FILES[sourceNumber]);
+  const entry = presetsByNumber.get(sourceNumber);
   const triangleCount = geometry.getAttribute("position").count / 3;
   if (!entry || entry.triangle_count !== triangleCount) {
     console.warn(`No 3D presets for tooth ${toothNumber}: presets.json doesn't match its model file.`);
@@ -222,13 +313,14 @@ function presetFacesFor(toothNumber, geometry, presetsByFile) {
 // Where a tooth's preset overlays come from: { url, placement }. The
 // overlays are in the file's STL coordinates, so placement is the change
 // made to this tooth's geometry, to be made to the overlays too: none for
-// the 28 real teeth (their geometry is used as loaded), and for a wisdom
+// the real teeth (their geometry is used as loaded), and for a wisdom
 // tooth the move from its second molar (see wisdomTeeth.js).
-function overlaySourceFor(toothNumber, geometry) {
+// toothFiles: the loaded set's FDI -> file map (adult or baby).
+function overlaySourceFor(toothNumber, geometry, toothFiles) {
   const isWisdomTooth = toothNumber % 10 === 8;
   const sourceNumber = isWisdomTooth ? toothNumber - 1 : toothNumber;
   return {
-    url: overlayUrlFor(sourceNumber, TOOTH_FILES[sourceNumber]),
+    url: overlayUrlFor(sourceNumber, toothFiles[sourceNumber]),
     placement: isWisdomTooth ? geometry.userData.fromSecondMolar : null,
   };
 }
@@ -286,6 +378,20 @@ function createViewer(container, toothHandlers) {
   Object.assign(renderer.domElement.style, { display: "block", width: "100%", height: "100%" });
   container.appendChild(renderer.domElement);
 
+  // This viewer's own materials, disposed when it closes. Not shared at
+  // module level: three.js (r186) adds a "dispose" listener to every material
+  // it draws, and renderer.dispose() doesn't take it off, so a shared material
+  // kept every closed chart's renderer alive (see sharedCopyOf).
+  // One material for every tooth: each triangle's colour (enamel, the hint
+  // tint or a finding) comes from the tooth's own colour attribute.
+  const toothMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
+  // One overlay material per colour (hex -> material), made when first needed.
+  const overlayMaterials = new Map();
+  const overlayMaterialFor = (hex) => {
+    if (!overlayMaterials.has(hex)) overlayMaterials.set(hex, createOverlayMaterial(hex));
+    return overlayMaterials.get(hex);
+  };
+
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight("#FFFFFF", "#B0B0B0", 1.6));
   const keyLight = new THREE.DirectionalLight("#FFFFFF", 1.8);
@@ -330,11 +436,24 @@ function createViewer(container, toothHandlers) {
   let needsRender = true;
   const requestRender = () => (needsRender = true);
 
+  // Height (px) kept free at the top of the canvas for the controls; 0 when
+  // the canvas is wide enough for them to sit beside the arch.
+  let topInset = 0;
+
   const resize = () => {
     const { clientWidth, clientHeight } = container;
     // false: set the drawing size only, leave the CSS size at 100%.
     renderer.setSize(clientWidth, clientHeight, false);
     camera.aspect = clientWidth / clientHeight;
+    topInset = clientWidth < NARROW_CANVAS_WIDTH ? CONTROLS_TOP_INSET : 0;
+    if (topInset > 0) {
+      // Moves the picture's centre down by half the inset, to the middle of
+      // the free part below the controls. A negative y shifts the drawn
+      // window up over the scene, so the scene appears lower on screen.
+      camera.setViewOffset(clientWidth, clientHeight, 0, -topInset / 2, clientWidth, clientHeight);
+    } else {
+      camera.clearViewOffset();
+    }
     camera.updateProjectionMatrix();
     requestRender();
   };
@@ -373,7 +492,8 @@ function createViewer(container, toothHandlers) {
     loadPresetOverlays(userData.overlaySource.url)
       .then((geometries) => {
         if (isDisposed) return;
-        userData.overlays = makeOverlayMeshes(geometries, userData.overlaySource.placement);
+        // White until repaint() gives each shown overlay its finding's colour.
+        userData.overlays = makeOverlayMeshes(geometries, userData.overlaySource.placement, overlayMaterialFor("#FFFFFF"));
         userData.overlays.forEach((overlay) => tooth.add(overlay));
         userData.overlayState = "ready";
         repaint();
@@ -412,7 +532,7 @@ function createViewer(container, toothHandlers) {
       overlays?.forEach((overlay, presetName) => {
         const mark = marks.findLast((candidate) => candidate.presetName === presetName);
         overlay.visible = Boolean(mark);
-        if (mark) overlay.material = overlayMaterial(mark.color);
+        if (mark) overlay.material = overlayMaterialFor(mark.color);
       });
       // Until the overlays are ready (still downloading, or failed), colour the
       // tooth's own triangles so a finding shows the moment it is placed.
@@ -445,7 +565,10 @@ function createViewer(container, toothHandlers) {
   };
 
   return {
-    showModel(arches) {
+    // toothTemplates: from loadToothTemplates; this viewer draws its own
+    // copies of them.
+    showModel(toothTemplates) {
+      const arches = makeArches(toothTemplates, toothMaterial);
       teethByArch = { upper: [...arches.upper.children], lower: [...arches.lower.children] };
       teeth = [...teethByArch.upper, ...teethByArch.lower];
       archCenters = {};
@@ -486,7 +609,13 @@ function createViewer(container, toothHandlers) {
       resize();
       currentArch = archChoice;
       layOut(archChoice);
-      frameTeeth(shownTeeth(), camera, controls);
+      const { clientHeight } = container;
+      // At least 0.3: on a tiny panel (shorter than the inset) the share
+      // would be zero or negative and the camera would fly off. A panel with
+      // no height yet uses the full share, as before the phone inset.
+      const freeHeightShare =
+        clientHeight > 0 ? Math.max((clientHeight - topInset) / clientHeight, 0.3) : 1;
+      frameTeeth(shownTeeth(), camera, controls, freeHeightShare);
       requestRender();
     },
     // Repaints every tooth from the findings list, so the model always
@@ -502,18 +631,24 @@ function createViewer(container, toothHandlers) {
       stopClickTracking();
       container.removeEventListener("pointerdown", blockModifierPan, { capture: true });
       resizeObserver.disconnect();
-      // Each visit loads its own copy of the teeth, so free this one's
-      // graphics memory rather than letting copies pile up. Overlay shapes
-      // are shared through the load cache, except the wisdom teeth's moved
-      // copies.
+      // Frees everything this viewer put on the graphics card, so nothing
+      // keeps the renderer alive after it closes. Only this viewer's own
+      // copies and materials are disposed: the cached templates stay for the
+      // next open (disposing a copy frees this renderer's GPU buffers only,
+      // never the shared vertex arrays).
       teeth.forEach((tooth) => {
         tooth.geometry.dispose();
-        tooth.userData.overlays?.forEach((overlay) => {
-          if (overlay.userData.ownsGeometry) overlay.geometry.dispose();
-        });
+        tooth.userData.overlays?.forEach((overlay) => overlay.geometry.dispose());
       });
+      toothMaterial.dispose();
+      overlayMaterials.forEach((material) => material.dispose());
       controls.dispose();
       renderer.dispose();
+      // Browsers allow only a few live WebGL contexts (Chrome: 16) and free a
+      // dropped one only when garbage collection gets to it. Losing it now
+      // hands it back at once, so opening and closing the chart many times
+      // never reaches "Too many active WebGL contexts".
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };
@@ -576,16 +711,25 @@ function trackToothClicks(canvas, camera, getShownTeeth, { onClick, onDoubleClic
   };
 }
 
+// Below this canvas width (px) the arch fills the width and would sit under
+// DentalChart3D's ModelControls, which then wrap to two touch-size rows.
+const NARROW_CANVAS_WIDTH = 480;
+// Height (px) of ModelControls when wrapped to two touch-size rows, plus a
+// little room. Keep in step with ModelControls if its size changes.
+const CONTROLS_TOP_INSET = 120;
+
 // Puts the camera straight in front of the given teeth, just far enough back
 // for them to fit the canvas in both width and height (phones are narrow).
-function frameTeeth(teethToShow, camera, controls) {
+// freeHeightShare: the part of the canvas height not covered by the controls
+// (1 = all of it), so the teeth fit in the free part only.
+function frameTeeth(teethToShow, camera, controls, freeHeightShare) {
   const box = new THREE.Box3();
   teethToShow.forEach((tooth) => box.expandByObject(tooth));
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
 
   const halfViewHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const distanceForHeight = size.y / 2 / halfViewHeight;
+  const distanceForHeight = size.y / 2 / (halfViewHeight * freeHeightShare);
   const distanceForWidth = size.x / 2 / (halfViewHeight * camera.aspect);
   const distance = Math.max(distanceForHeight, distanceForWidth) * 1.15 + size.z / 2;
 

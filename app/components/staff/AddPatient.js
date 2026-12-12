@@ -12,7 +12,7 @@ import TreatmentRecordPopup from "./TreatmentRecordPopup";
 import { isPhoneNumberFormatError, PHONE_NUMBER_HINT, phoneNumberProblem } from "@/lib/phoneNumber";
 import { createDiagnosticTest, isDiagnosticsEmpty } from "@/lib/diagnosticTests";
 import { createPatientConsent } from "@/lib/patientConsents";
-import { formatAge, isFutureDate } from "@/lib/age";
+import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString } from "@/lib/appointmentTimes";
 import { fieldClass, primaryButtonClass } from "./staffStyles";
 import DiagnosticTests, { createEmptyDiagnostics } from "./DiagnosticTests";
@@ -213,8 +213,23 @@ export default function AddPatient({ patientId, visitId = null }) {
       setError("Enter the patient's full name before submitting.");
       return;
     }
-    if (profile.birthDate && isFutureDate(profile.birthDate)) {
+    // Age is always worked out from the birth date, so every patient needs
+    // one. This also stops a walk-in whose booking had no birth date.
+    if (!profile.birthDate) {
+      setError("Enter the patient's birth date.");
+      return;
+    }
+    if (!isValidDate(profile.birthDate)) {
+      setError("Enter a valid birth date.");
+      return;
+    }
+    if (isFutureDate(profile.birthDate)) {
       setError("Birth date can't be in the future.");
+      return;
+    }
+    // Same 0-120 range the database accepts for age.
+    if (ageInYears(profile.birthDate) > 120) {
+      setError("Check the birth date.");
       return;
     }
     const phoneProblem = phoneNumberProblem(profile.contactNumber);
@@ -236,6 +251,10 @@ export default function AddPatient({ patientId, visitId = null }) {
     } catch (err) {
       if (err.code === "23505") {
         setError("A patient with this email already exists.");
+      } else if (err.code === "23502") {
+        // Not-null violation: the database requires a birth date (and the
+        // age worked out from it). The checks above should catch this first.
+        setError("Enter the patient's birth date.");
       } else if (isPhoneNumberFormatError(err)) {
         setError(PHONE_NUMBER_HINT);
       } else {
@@ -414,11 +433,15 @@ export default function AddPatient({ patientId, visitId = null }) {
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="patient-birthDate" className="text-sm font-medium">Birth Date</label>
+                    {/* The star is only for sighted users; aria-required tells screen readers. */}
+                    <label htmlFor="patient-birthDate" className="text-sm font-medium">
+                      Birth Date <span aria-hidden="true" className="text-red-600">*</span>
+                    </label>
                     <input
                       id="patient-birthDate"
                       type="date"
                       name="birthDate"
+                      aria-required="true"
                       // No future dates: the picker greys them out. Set when
                       // it opens, in the browser: the server runs in UTC, so
                       // early in the morning here its "today" is yesterday.

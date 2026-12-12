@@ -5,7 +5,7 @@ import OperatingHoursEditor from "./OperatingHoursEditor";
 import PhoneLink from "./PhoneLink";
 import { CLINIC_PHONE } from "@/lib/clinicContact";
 
-// Same details the public Location page shows. Read-only here for now.
+// Same details the public About & Location page shows. Read-only here for now.
 const CLINIC_DETAILS = [
   { icon: Info, label: "Clinic Name", value: "ToothPeak Dental Clinic" },
   {

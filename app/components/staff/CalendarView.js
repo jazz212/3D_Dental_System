@@ -6,29 +6,23 @@ then imported the component in the dashboard
 import { useRef, useEffect, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
-import interactionPlugin from "@fullcalendar/interaction";
 import { fetchAppointmentsBetween } from "@/lib/appointments";
+import { getLocalDateString } from "@/lib/appointmentTimes";
+import CalendarDayDot from "./CalendarDayDot";
 
-// One colour per status so a finished or missed visit doesn't look like one
-// that is still expected. Cancelled visits are never loaded.
-const STATUS_EVENT_COLORS = {
-  confirmed: "#00685F",
-  completed: "#6B7280",
-  no_show: "#C2410C",
-};
-const DEFAULT_EVENT_COLOR = "#00685F";
-
-// Turns one appointment row into the object FullCalendar draws. The whole
-// row rides along so a click can open the details popup without refetching.
-function toCalendarEvent(appointment) {
-  return {
-    id: String(appointment.id),
-    title: appointment.patient_name,
-    start: `${appointment.appointment_date}T${appointment.start_time}`,
-    end: `${appointment.appointment_date}T${appointment.end_time}`,
-    color: STATUS_EVENT_COLORS[appointment.status] || DEFAULT_EVENT_COLOR,
-    extendedProps: { appointment },
-  };
+// "YYYY-MM-DD" -> that day's appointments. The rows arrive sorted by date
+// and start time (fetchAppointmentsBetween), so each day's list is already
+// in time order.
+function groupAppointmentsByDate(appointments) {
+  const appointmentsByDate = {};
+  for (const appointment of appointments) {
+    const date = appointment.appointment_date;
+    if (!appointmentsByDate[date]) {
+      appointmentsByDate[date] = [];
+    }
+    appointmentsByDate[date].push(appointment);
+  }
+  return appointmentsByDate;
 }
 
 // refreshKey: the dashboard bumps it after any add, edit, delete or status
@@ -41,7 +35,7 @@ export default function CalendarView({ refreshKey, onAppointmentClick }) {
   // FullCalendar reports them on its first render.
   const [visibleStart, setVisibleStart] = useState("");
   const [visibleEnd, setVisibleEnd] = useState("");
-  const [events, setEvents] = useState([]);
+  const [appointments, setAppointments] = useState([]);
   const [loadFailed, setLoadFailed] = useState(false);
 
   // Re‑compute FullCalendar size whenever the wrapper (affected by sidebar) resizes
@@ -61,21 +55,21 @@ export default function CalendarView({ refreshKey, onAppointmentClick }) {
     // Set by the cleanup so a slow answer for a month staff already left
     // can't overwrite the month now on screen.
     let ignore = false;
-    const loadEvents = async () => {
+    const loadAppointments = async () => {
       try {
-        const appointments = await fetchAppointmentsBetween(visibleStart, visibleEnd);
+        const rows = await fetchAppointmentsBetween(visibleStart, visibleEnd);
         if (ignore) return;
-        setEvents(appointments.map(toCalendarEvent));
+        setAppointments(rows);
         setLoadFailed(false);
       } catch {
         if (ignore) return;
         // Clear the old month's visits, or they would stay on screen under
         // the error as if they belonged to the month now shown.
-        setEvents([]);
+        setAppointments([]);
         setLoadFailed(true);
       }
     };
-    loadEvents();
+    loadAppointments();
     return () => {
       ignore = true;
     };
@@ -88,14 +82,38 @@ export default function CalendarView({ refreshKey, onAppointmentClick }) {
     setVisibleEnd(dateInfo.endStr.slice(0, 10));
   };
 
-  const handleEventClick = (clickInfo) => {
-    onAppointmentClick(clickInfo.event.extendedProps.appointment);
+  const appointmentsByDate = groupAppointmentsByDate(appointments);
+
+  // What FullCalendar draws in each day's corner: the day number, plus a dot
+  // with the number of visits when there are any. Days from the next or
+  // previous month are faded by FullCalendar and get no dot; their visits
+  // show when staff move to that month.
+  // In a narrow calendar (phones) a dot beside the number touches the
+  // previous day's number, so it goes on its own line under the number
+  // (flex-col-reverse: the dot comes first in the code, for Tab order).
+  // "@2xl" is the calendar box's own width (42rem), not the screen's.
+  const renderDayCellContent = (dayInfo) => {
+    const dateString = getLocalDateString(dayInfo.date);
+    const dayAppointments = appointmentsByDate[dateString];
+    const showDot = dayAppointments && !dayInfo.isOther;
+    return (
+      <span className="flex flex-col-reverse items-end gap-1 @2xl:flex-row @2xl:items-center @2xl:gap-1.5">
+        {showDot && (
+          <CalendarDayDot
+            dateString={dateString}
+            appointments={dayAppointments}
+            onAppointmentClick={onAppointmentClick}
+          />
+        )}
+        {dayInfo.dayNumberText}
+      </span>
+    );
   };
 
   return (
     <div
       ref={wrapperRef}
-      className="bg-white rounded-lg p-2 sm:p-4 border border-gray-200"
+      className="@container bg-white rounded-lg p-2 sm:p-4 border border-gray-200"
     >
       {loadFailed && (
         <p role="alert" className="mb-2 text-sm text-red-600">
@@ -104,18 +122,12 @@ export default function CalendarView({ refreshKey, onAppointmentClick }) {
       )}
       <FullCalendar
         ref={calendarRef}
-        plugins={[dayGridPlugin, interactionPlugin]}
+        plugins={[dayGridPlugin]}
         initialView="dayGridMonth"
-        events={events}
         datesSet={handleDatesSet}
-        eventClick={handleEventClick}
-        // A busy day shows three visits and a "+N more" link instead of
-        // stretching the whole week row.
-        dayMaxEvents={3}
-        // Draw each visit as a filled bar; the default for timed events is a
-        // small dot, which hides the status colour.
-        eventDisplay="block"
-        eventClassNames="cursor-pointer"
+        // Each day shows a count instead of one bar per visit, so a busy
+        // day doesn't stretch its week and the month stays readable on a phone.
+        dayCellContent={renderDayCellContent}
         height="auto"
       />
     </div>

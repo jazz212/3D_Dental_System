@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Calendar, ChevronDown, Clock, ClipboardList, User } from "lucide-react";
-import { primaryButtonClass } from "./publicStyles";
+import { ArrowRight, Calendar, ChevronDown, Clock } from "lucide-react";
+import { focusRingClass, primaryButtonClass, sideHeadingClass } from "./publicStyles";
 import { submitAppointmentRequest } from "@/lib/appointmentRequests";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
@@ -185,9 +185,9 @@ export default function AppointmentForm() {
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="rounded-2xl border border-[#E4E6E0] bg-white p-5 shadow-sm sm:p-8"
+      className="rounded-lg border border-[#E5E7EB] bg-white p-5 sm:p-8"
     >
-      <SectionHeading icon={<User className="h-5 w-5" />} title="Patient Information" />
+      <SectionHeading title="Patient Information" />
 
       <div className="mb-6">
         <Field label="Full name" htmlFor="booking-full-name" required error={errors.fullName}>
@@ -246,7 +246,7 @@ export default function AppointmentForm() {
             aria-readonly="true"
             placeholder="Calculated from date of birth"
             value={ageText}
-            className={inputClass(false) + " cursor-not-allowed bg-[#F2F3EF] text-[#5B5F55]"}
+            className={readOnlyInputClass}
           />
         </Field>
         <Field label="Date of birth" htmlFor="booking-date-of-birth" required error={errors.dateOfBirth}>
@@ -273,14 +273,14 @@ export default function AppointmentForm() {
         </Field>
       </div>
 
-      <hr className="mb-8 border-[#E4E6E0]" />
+      <hr className="mb-8 border-[#E5E7EB]" />
 
-      <SectionHeading icon={<ClipboardList className="h-5 w-5" />} title="Appointment Details" />
+      <SectionHeading title="Appointment Details" />
 
       <div className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
         <Field label="Preferred date" htmlFor="booking-preferred-date" required error={errors.preferredDate}>
           <div className="relative">
-            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A8D82]" />
+            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
             <input
               id="booking-preferred-date"
               type="date"
@@ -303,13 +303,13 @@ export default function AppointmentForm() {
               className={inputClass(!!errors.preferredDate) + " pl-9"}
             />
           </div>
-          <p id="booking-preferred-date-hint" className="mt-1.5 text-sm text-[#5B5F55]">
+          <p id="booking-preferred-date-hint" className="mt-1.5 text-sm text-[#4B5563]">
             {weekHours ? `Open ${describeOpenDays(weekHours)}.` : "Loading the clinic's open days..."}
           </p>
         </Field>
         <Field label="Preferred time" htmlFor="booking-preferred-time">
           <div className="relative">
-            <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A8D82]" />
+            <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
             <select
               id="booking-preferred-time"
               value={form.preferredTime}
@@ -334,7 +334,7 @@ export default function AppointmentForm() {
             </select>
             {/* appearance-none removes the browser's arrow, so draw one to
                 show this is a dropdown, not a text box. */}
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B5F55]" />
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4B5563]" />
           </div>
         </Field>
       </div>
@@ -342,12 +342,12 @@ export default function AppointmentForm() {
       {/* A group of checkboxes gets a fieldset + legend instead of a label, so
           screen readers announce the question before each option. */}
       <fieldset className="mb-6">
-        <legend className="mb-2 block text-sm font-medium text-[#33362F]">
+        <legend className="mb-2 block text-sm font-medium text-[#111827]">
           Reason for visit (select all that apply) <span className="text-red-600">*</span>
         </legend>
         <div
           className={`grid grid-cols-1 gap-1 rounded-lg border p-2 sm:grid-cols-2 ${
-            errors.reasons ? "border-red-400" : "border-[#D8DAD2]"
+            errors.reasons ? "border-red-600" : "border-[#D1D5DB]"
           }`}
         >
           {TREATMENT_OPTIONS.map((t, index) => (
@@ -355,14 +355,14 @@ export default function AppointmentForm() {
             <label
               key={t}
               htmlFor={`booking-reason-${index}`}
-              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-base text-[#33362F] hover:bg-[#F2F3EF]"
+              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-base text-[#111827] hover:bg-[#F0FDFA]"
             >
               <input
                 id={`booking-reason-${index}`}
                 type="checkbox"
                 checked={form.reasons.includes(t)}
                 onChange={() => toggleReason(t)}
-                className="h-5 w-5 shrink-0 cursor-pointer accent-[#1F4A3D]"
+                className={`h-5 w-5 shrink-0 cursor-pointer accent-[#00685F] ${focusRingClass}`}
               />
               {t}
             </label>
@@ -408,7 +408,7 @@ export default function AppointmentForm() {
       <div className="mb-8">
         <label
           htmlFor="booking-consent"
-          className="flex min-h-11 cursor-pointer items-start gap-3 text-sm text-[#33362F]"
+          className="flex min-h-11 cursor-pointer items-start gap-3 text-sm text-[#111827]"
         >
           <input
             id="booking-consent"
@@ -416,7 +416,7 @@ export default function AppointmentForm() {
             checked={form.consent}
             onChange={(e) => update("consent", e.target.checked)}
             aria-invalid={!!errors.consent}
-            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#1F4A3D]"
+            className={`mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#00685F] ${focusRingClass}`}
           />
           <span>
             I agree that ToothPeak Dental Clinic may use these details to arrange this visit, as
@@ -427,7 +427,7 @@ export default function AppointmentForm() {
               href="/privacy-policy"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-[#1F4A3D] underline underline-offset-2"
+              className={`font-bold text-[#00685F] underline underline-offset-2 hover:text-[#004D45] ${focusRingClass}`}
             >
               Privacy Policy
             </a>
@@ -441,19 +441,19 @@ export default function AppointmentForm() {
         )}
       </div>
 
-      <hr className="mb-6 border-[#E4E6E0]" />
+      <hr className="mb-6 border-[#E5E7EB]" />
 
       {/* The one main action is full width on phones. "Clear form" is a quiet
           text button kept away from it, because a mis-tap wipes the form. */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center justify-between gap-4 sm:justify-start">
-          <p className="text-sm text-[#5B5F55]">
+          <p className="text-sm text-[#4B5563]">
             <span className="text-red-600">*</span> Required
           </p>
           <button
             type="button"
             onClick={handleClear}
-            className="min-h-11 rounded-md px-2 text-sm font-medium text-[#5B5F55] underline underline-offset-4 hover:text-[#1F4A3D]"
+            className={`min-h-11 rounded-lg px-2 text-sm font-medium text-[#4B5563] underline underline-offset-4 hover:text-[#00685F] ${focusRingClass}`}
           >
             Clear form
           </button>
@@ -475,7 +475,7 @@ export default function AppointmentForm() {
       </div>
 
       {status === "success" && (
-        <p role="status" className="mt-4 text-base font-medium text-[#1F4A3D]">
+        <p role="status" className="mt-4 text-base font-medium text-[#00685F]">
           Request sent. We&apos;ll email you to confirm your booking.
         </p>
       )}
@@ -487,7 +487,7 @@ export default function AppointmentForm() {
           ) : (
             <>
               {" "}Please try again, or call the clinic at{" "}
-              <a href={CLINIC_PHONE_LINK} className="font-medium underline underline-offset-2">
+              <a href={CLINIC_PHONE_LINK} className={`font-medium underline underline-offset-2 ${focusRingClass}`}>
                 {CLINIC_PHONE}
               </a>
               .
@@ -499,11 +499,12 @@ export default function AppointmentForm() {
   );
 }
 
-function SectionHeading({ icon, title }) {
+// No icon beside the heading, like the staff panel headings (DESIGN.md): the
+// words are enough, and an icon on every heading reads as decoration.
+function SectionHeading({ title }) {
   return (
-    <div className="mb-5 flex items-center gap-2 border-b border-[#E4E6E0] pb-4">
-      <span className="text-[#1F4A3D]">{icon}</span>
-      <h2 className="text-lg font-semibold text-[#1F4A3D]">{title}</h2>
+    <div className="mb-5 border-b border-[#E5E7EB] pb-4">
+      <h2 className={sideHeadingClass}>{title}</h2>
     </div>
   );
 }
@@ -513,7 +514,7 @@ function SectionHeading({ icon, title }) {
 function Field({ label, htmlFor, required, error, children }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-2 block text-sm font-medium text-[#33362F]">
+      <label htmlFor={htmlFor} className="mb-2 block text-sm font-medium text-[#111827]">
         {label} {required && <span className="text-red-600">*</span>}
       </label>
       {children}
@@ -526,8 +527,16 @@ function Field({ label, htmlFor, required, error, children }) {
   );
 }
 
+// red-600 rather than a lighter red so an error border still stands out
+// (3:1 contrast) against the white page.
 function inputClass(hasError) {
   return `w-full rounded-lg border ${
-    hasError ? "border-red-400" : "border-[#D8DAD2]"
-  } bg-white px-3.5 py-2.5 text-base text-[#33362F] placeholder-[#8A8D82] outline-none focus:border-[#1F4A3D] focus:ring-1 focus:ring-[#1F4A3D]`;
+    hasError ? "border-red-600" : "border-[#D1D5DB]"
+  } bg-white px-3.5 py-2.5 text-base text-[#111827] placeholder-[#6B7280] outline-none focus:border-[#00685F] focus:ring-1 focus:ring-[#00685F]`;
 }
+
+// The read-only Age field, written out in full instead of appended onto
+// inputClass: it has its own fill and text colour, and a second bg- or text-
+// class on the same field would clash with inputClass's (see publicStyles.js).
+const readOnlyInputClass =
+  "w-full cursor-not-allowed rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] px-3.5 py-2.5 text-base text-[#4B5563] placeholder-[#6B7280] outline-none";
