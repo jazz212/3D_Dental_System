@@ -5,11 +5,14 @@ import Dialog, { dialogBodyClass, dialogFooterClass } from "./Dialog";
 import { secondaryButtonClass } from "./staffStyles";
 import PhoneLink from "./PhoneLink";
 
-// "T00:00" reads the date as local time; a bare date is parsed as UTC.
+// "T00:00" reads a bare "YYYY-MM-DD" as local time (alone it is parsed as
+// UTC). Only bare dates get it: created_at is a full timestamp, and adding
+// "T00:00" to that made "Invalid Date".
 function formatDate(dateString) {
   if (!dateString) return "";
   const options = { year: "numeric", month: "long", day: "numeric" };
-  return new Date(`${dateString}T00:00`).toLocaleDateString(undefined, options);
+  const value = dateString.length === 10 ? `${dateString}T00:00` : dateString;
+  return new Date(value).toLocaleDateString(undefined, options);
 }
 
 export default function AppointmentDetailsPopup({ onClose, appointment }) {
