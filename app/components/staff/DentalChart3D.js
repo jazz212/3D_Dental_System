@@ -725,8 +725,11 @@ export default function DentalChart3D({ patientId }) {
 }
 
 // Required by the model's licence (CC BY-SA 2.1 JP), so it is always on the
-// page. Meta text, so text-xs is allowed (DESIGN.md, Readable Floor Rule);
-// gray-500 on white is about 4.8:1.
+// page. DBCLS made the models; Kevin Moerman's GitHub repo is only the copy
+// we downloaded (its MIT licence covers his code, not the models). Our
+// remodel is a changed version, so the licence asks us to say so and share
+// it under the same terms. Meta text, so text-xs is allowed (DESIGN.md,
+// Readable Floor Rule); gray-500 on white is about 4.8:1.
 function LicenceCredit() {
   return (
     <p className="text-xs text-gray-500">
@@ -740,7 +743,16 @@ function LicenceCredit() {
       >
         CC Attribution-Share Alike 2.1 Japan
       </a>
-      .
+      , from Kevin M. Moerman&apos;s{" "}
+      <a
+        href="https://github.com/Kevin-Mattheus-Moerman/BodyParts3D"
+        className="rounded-sm underline underline-offset-2 hover:text-[#00685F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F]"
+        target="_blank"
+        rel="noreferrer"
+      >
+        GitHub copy
+      </a>
+      . Remodeled by the ToothPeak team and shared under the same licence.
     </p>
   );
 }
