@@ -11,6 +11,7 @@ import {
   isLowerTooth,
   presetNamesFor,
 } from "@/lib/cavityClasses";
+import { crownFaceRanges } from "@/lib/toothCrown";
 import { makeWisdomTooth } from "./wisdomTeeth";
 import {
   createOverlayMaterial,
@@ -299,15 +300,29 @@ function makeArches(toothTemplates, toothMaterial) {
 // second molar's presets. Face numbers only fit the exact file they were
 // made from, so a tooth whose triangle count doesn't match gets none rather
 // than colours in the wrong places.
+// Besides presets.json's own presets, every tooth gets two worked out here
+// for the extraction marks: "whole_tooth" (every triangle) and "crown" (see
+// lib/toothCrown.js). The crown is measured along the tooth's biting
+// direction: presets.json's frame for adult teeth, and straight up (lower)
+// or down (upper) for baby teeth, which have no frame. A wisdom tooth keeps
+// its second molar's triangle order, so the faces found on it still fit.
 function presetFacesFor(toothNumber, geometry, presetsByNumber) {
   const sourceNumber = toothNumber % 10 === 8 ? toothNumber - 1 : toothNumber;
   const entry = presetsByNumber.get(sourceNumber);
   const triangleCount = geometry.getAttribute("position").count / 3;
+  const wholeTooth = [[0, triangleCount]];
   if (!entry || entry.triangle_count !== triangleCount) {
     console.warn(`No 3D presets for tooth ${toothNumber}: presets.json doesn't match its model file.`);
-    return {};
+    // The whole tooth needs no presets, so Missing still shows.
+    return { whole_tooth: wholeTooth };
   }
-  return entry.presets;
+  const occlusalDirection = entry.frame?.occlusal ?? (isLowerTooth(toothNumber) ? [0, 0, 1] : [0, 0, -1]);
+  const gumLine = [...(entry.presets.class5_facial ?? []), ...(entry.presets.class5_lingual ?? [])];
+  return {
+    ...entry.presets,
+    whole_tooth: wholeTooth,
+    crown: crownFaceRanges(geometry.getAttribute("position").array, gumLine, occlusalDirection),
+  };
 }
 
 // Where a tooth's preset overlays come from: { url, placement }. The
@@ -385,6 +400,16 @@ function createViewer(container, toothHandlers) {
   // One material for every tooth: each triangle's colour (enamel, the hint
   // tint or a finding) comes from the tooth's own colour attribute.
   const toothMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35 });
+  // A missing tooth: the same colours, see-through, so it reads as "no
+  // longer there" next to a tooth for extraction (a solid red crown).
+  // depthWrite off so the teeth behind it still show through.
+  const seeThroughToothMaterial = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.35,
+    transparent: true,
+    opacity: 0.35,
+    depthWrite: false,
+  });
   // One overlay material per colour (hex -> material), made when first needed.
   const overlayMaterials = new Map();
   const overlayMaterialFor = (hex) => {
@@ -520,8 +545,11 @@ function createViewer(container, toothHandlers) {
     teeth.forEach((tooth) => {
       const toothNumber = toothNumberOf(tooth);
       const isMarkable = classOption && canMarkTooth(classOption, toothNumber, hintFinding.pickerGroupId);
-      const marks = shownFindings
-        .filter((finding) => finding.toothNumber === toothNumber)
+      const toothFindings = shownFindings.filter((finding) => finding.toothNumber === toothNumber);
+      tooth.material = toothFindings.some((finding) => findCondition(finding.conditionId).isSeeThrough)
+        ? seeThroughToothMaterial
+        : toothMaterial;
+      const marks = toothFindings
         .flatMap((finding) => {
           const color = findCondition(finding.conditionId).color;
           return presetNamesFor(finding.classId, toothNumber).map((presetName) => ({ presetName, color }));
@@ -535,11 +563,12 @@ function createViewer(container, toothHandlers) {
         if (mark) overlay.material = overlayMaterialFor(mark.color);
       });
       // Until the overlays are ready (still downloading, or failed), colour the
-      // tooth's own triangles so a finding shows the moment it is placed.
-      const faceMarks =
-        overlayState !== "ready"
-          ? marks.map(({ presetName, color }) => ({ faces: presetFaces[presetName] ?? [], color: colorFor(color) }))
-          : [];
+      // tooth's own triangles so a finding shows the moment it is placed. The
+      // whole tooth and the crown have no overlay at all, so they are always
+      // coloured this way.
+      const faceMarks = marks
+        .filter(({ presetName }) => overlayState !== "ready" || !overlays.has(presetName))
+        .map(({ presetName, color }) => ({ faces: presetFaces[presetName] ?? [], color: colorFor(color) }));
       paintTooth(tooth, isMarkable ? hintColor : colorFor(ENAMEL_COLOR), faceMarks);
     });
     requestRender();
@@ -641,6 +670,7 @@ function createViewer(container, toothHandlers) {
         tooth.userData.overlays?.forEach((overlay) => overlay.geometry.dispose());
       });
       toothMaterial.dispose();
+      seeThroughToothMaterial.dispose();
       overlayMaterials.forEach((material) => material.dispose());
       controls.dispose();
       renderer.dispose();
