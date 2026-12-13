@@ -2,18 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  CheckCircle2,
-  ChevronDown,
-  ClipboardList,
-  Eye,
-  Pencil,
-  Plus,
-  Printer,
-  ScanBox,
-} from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { fetchPatientRecord } from "@/lib/patients";
 import { formatStoredAge } from "@/lib/age";
 import { fetchPatientAppointments } from "@/lib/appointments";
@@ -30,7 +19,6 @@ import { PrintableConsent } from "./PatientConsent";
 import {
   panelClass,
   primaryButtonClass,
-  rowActionButtonClass,
   secondaryButtonClass,
   tableCellClass,
   tableHeaderCellClass,
@@ -64,16 +52,6 @@ function formatDate(dateOrTimestamp) {
     day: "numeric",
     year: "numeric",
   });
-}
-
-// "Juan Dela Cruz" -> "JD"
-function getInitials(fullName) {
-  return fullName
-    .split(/[\s,]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join("");
 }
 
 export default function MedicalRecords({ patientId }) {
@@ -171,6 +149,7 @@ function PatientRecordView({ record }) {
   const [imagesState, setImagesState] = useState("loading"); // loading | ready | error
   const [imagesRefreshKey, setImagesRefreshKey] = useState(0);
   const [isBooking, setIsBooking] = useState(false);
+  const [activeTab, setActiveTab] = useState("visits"); // visits | details | images
   const [appointmentToView, setAppointmentToView] = useState(null);
   const [appointmentToEdit, setAppointmentToEdit] = useState(null);
   // Saved by the intake form's last two steps. Loaded together: both are
@@ -242,17 +221,23 @@ function PatientRecordView({ record }) {
     examinations,
     images,
     getLocalDateString(new Date()),
+    intakeExtras.diagnosticTests,
   );
+  const tabs = [
+    { id: "visits", label: "Visits" },
+    { id: "details", label: "Patient details" },
+    { id: "images", label: imagesState === "ready" ? `Images (${images.length})` : "Images" },
+  ];
 
   // Reading order follows what the dentist needs first: who this is, what
-  // could make treatment unsafe, then the visits with each day's exam and
-  // images. Contact details, the intake answers and the image library are
-  // look-ups, so they sit in the side column.
+  // could make treatment unsafe, then the visits. The rest of the record
+  // waits behind tabs instead of a long side column: on a phone that column
+  // used to stack under the timeline and made the page very long.
   return (
     <>
       <PatientHeader patient={patient} onBook={() => setIsBooking(true)} />
 
-      <div className="mt-6 flex flex-col gap-4">
+      <div className="mt-6 flex flex-col gap-6">
         <MedicalStatus
           patient={patient}
           medicalHistory={medicalHistory}
@@ -260,32 +245,40 @@ function PatientRecordView({ record }) {
           consentState={intakeExtrasState}
         />
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <VisitTimeline
-              timeline={timeline}
-              appointmentsState={appointmentsState}
-              imagesState={imagesState}
-              onRetryVisits={refreshVisits}
-              onView={setAppointmentToView}
-              onEdit={setAppointmentToEdit}
-              onImagesChanged={refreshImages}
-            />
-          </div>
-
-          <div className="flex flex-col gap-4">
-            <PersonalDetails patient={patient} />
-            <DentalHistory medicalHistory={medicalHistory} />
-            <DiagnosticFindings
-              diagnosticTests={intakeExtras.diagnosticTests}
-              loadState={intakeExtrasState}
-            />
-            <PatientImagingGallery
-              patientId={patient.id}
-              images={images}
-              loadState={imagesState}
-              onReload={refreshImages}
-            />
+        <div>
+          <RecordTabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+          <div
+            role="tabpanel"
+            id={`record-panel-${activeTab}`}
+            aria-labelledby={`record-tab-${activeTab}`}
+            className="mt-4"
+          >
+            {activeTab === "visits" && (
+              <VisitTimeline
+                timeline={timeline}
+                appointmentsState={appointmentsState}
+                imagesState={imagesState}
+                diagnosticTestsState={intakeExtrasState}
+                onRetryVisits={refreshVisits}
+                onView={setAppointmentToView}
+                onEdit={setAppointmentToEdit}
+                onImagesChanged={refreshImages}
+              />
+            )}
+            {activeTab === "details" && (
+              <div className="flex flex-col gap-4">
+                <PersonalDetails patient={patient} />
+                <DentalHistory medicalHistory={medicalHistory} />
+              </div>
+            )}
+            {activeTab === "images" && (
+              <PatientImagingGallery
+                patientId={patient.id}
+                images={images}
+                loadState={imagesState}
+                onReload={refreshImages}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -314,10 +307,60 @@ function PatientRecordView({ record }) {
   );
 }
 
+// Underlined tabs for the record's three parts. Arrow keys move between
+// them, as keyboard and screen-reader users expect from tabs; only the
+// chosen tab is in the Tab order.
+function RecordTabs({ tabs, activeTab, onChange }) {
+  const handleKeyDown = (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const currentIndex = tabs.findIndex((tab) => tab.id === activeTab);
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const nextTab = tabs[(currentIndex + step + tabs.length) % tabs.length];
+    onChange(nextTab.id);
+    document.getElementById(`record-tab-${nextTab.id}`)?.focus();
+  };
+
+  return (
+    <div
+      role="tablist"
+      aria-label="Patient record"
+      onKeyDown={handleKeyDown}
+      className="flex gap-2 overflow-x-auto border-b border-gray-200"
+    >
+      {tabs.map((tab) => {
+        const isActive = tab.id === activeTab;
+        return (
+          <button
+            key={tab.id}
+            id={`record-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            aria-controls={`record-panel-${tab.id}`}
+            tabIndex={isActive ? 0 : -1}
+            onClick={() => onChange(tab.id)}
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 pointer-coarse:min-h-11 text-sm cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#00685F] ${
+              isActive
+                ? "border-[#00685F] font-semibold text-[#004D45]"
+                : "border-transparent text-gray-600 hover:text-gray-900"
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ---------- Page header ---------- */
-// A page header rather than a card, like the other staff pages: identity on
-// the left, the page's one main action on the right. Kept compact so the
-// allergy notice below is still on the first screen of a phone.
+// A page header rather than a card, like the other staff pages: who this is
+// on the left, the actions on the right. No avatar or "Active" badge: the
+// name and facts line already say who it is, and only an archived patient
+// gets a label, because that changes what staff can do. One filled button,
+// for the action that makes something new; the two pages are plain buttons.
+// Kept compact so the allergy notice below is still on a phone's first screen.
 function PatientHeader({ patient, onBook }) {
   const factsLine = [
     `ID ${patient.patient_id}`,
@@ -326,62 +369,42 @@ function PatientHeader({ patient, onBook }) {
     patient.contact_number,
     `Registered ${formatDate(patient.created_at)}`,
   ].filter(Boolean);
+  // secondaryButtonClass styles hover with "enabled:", which only works on
+  // buttons, so the links add their own hover.
+  const pageLinkClass = `${secondaryButtonClass} shrink-0 text-center text-gray-800 hover:bg-gray-50`;
 
   return (
     // Side by side only from lg: with the sidebar open, a tablet is too narrow
-    // for a long name and the button on one row.
-    <header className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex min-w-0 items-center gap-4">
-        <div
-          aria-hidden="true"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#F0FDFA] text-base font-bold text-[#004D45] sm:h-14 sm:w-14 sm:text-lg"
-        >
-          {getInitials(patient.full_name)}
-        </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="text-2xl font-bold text-gray-900 break-words sm:text-3xl">
-              {patient.full_name}
-            </h1>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${
-                patient.archived_at ? "bg-gray-100 text-gray-700" : "bg-[#F0FDFA] text-[#004D45]"
-              }`}
-            >
-              {patient.archived_at ? "Archived" : "Active"}
+    // for a long name and the buttons on one row.
+    <header className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0">
+        {patient.archived_at && (
+          <p className="mb-1 text-sm font-medium text-gray-600">Archived patient</p>
+        )}
+        <h1 className="text-2xl font-bold text-gray-900 break-words sm:text-3xl">
+          {patient.full_name}
+        </h1>
+        {/* Each fact stays on one line, so a phone number never splits in two. */}
+        <p className="mt-1 flex flex-wrap gap-x-2 text-sm text-gray-600 tabular-nums">
+          {factsLine.map((fact, index) => (
+            <span key={fact} className="whitespace-nowrap">
+              {index > 0 && <span aria-hidden="true">· </span>}
+              {fact}
             </span>
-          </div>
-          {/* Each fact stays on one line, so a phone number never splits in two. */}
-          <p className="mt-1 flex flex-wrap gap-x-2 text-sm text-gray-600 tabular-nums">
-            {factsLine.map((fact, index) => (
-              <span key={fact} className="whitespace-nowrap">
-                {index > 0 && <span aria-hidden="true">· </span>}
-                {fact}
-              </span>
-            ))}
-          </p>
-        </div>
+          ))}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-3 lg:justify-end">
-        {/* Shown for archived patients too, like 3D Chart: past treatment
-            and balances still need to be viewed. */}
+        {/* Both pages stay available for archived patients: their chart,
+            past treatment and balances can still be viewed. */}
+        <Link href={`/dashboard/patient-records/${patient.id}/3d-chart`} className={pageLinkClass}>
+          3D Chart
+        </Link>
         <Link
           href={`/dashboard/patient-records/${patient.id}/treatment-records`}
-          className={`${primaryButtonClass} flex shrink-0 items-center justify-center gap-2 hover:bg-[#004d45]`}
+          className={pageLinkClass}
         >
-          <ClipboardList className="h-4 w-4" aria-hidden="true" />
           Treatment Records
-        </Link>
-        {/* Shown for archived patients too: their chart can still be viewed.
-            primaryButtonClass
-            styles hover with "enabled:", which only works on buttons, so this
-            link adds its own hover colour. */}
-        <Link
-          href={`/dashboard/patient-records/${patient.id}/3d-chart`}
-          className={`${primaryButtonClass} flex shrink-0 items-center justify-center gap-2 hover:bg-[#004d45]`}
-        >
-          <ScanBox className="h-4 w-4" aria-hidden="true" />
-          3D Chart
         </Link>
         {/* The booking forms' patient list leaves archived patients out, so
             this page doesn't offer booking for them either. */}
@@ -391,12 +414,7 @@ function PatientHeader({ patient, onBook }) {
             to book a visit.
           </p>
         ) : (
-          <button
-            type="button"
-            onClick={onBook}
-            className={`${primaryButtonClass} flex shrink-0 items-center justify-center gap-2`}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+          <button type="button" onClick={onBook} className={`${primaryButtonClass} shrink-0`}>
             Add Appointment
           </button>
         )}
@@ -418,6 +436,7 @@ function describeAge(patient) {
 function MedicalStatus({ patient, medicalHistory, consent, consentState }) {
   const rows = medicalHistory
     ? [
+        ["Allergies", <AllergyValue key="allergies" medicalHistory={medicalHistory} />],
         ["Medication", medicalHistory.takes_medication ? medicalHistory.medication_details || "Yes (not specified)" : "None reported"],
         ["Conditions", medicalHistory.conditions.length > 0 ? medicalHistory.conditions.join(", ") : "None reported"],
         ["Smoking", describeSmoking(medicalHistory)],
@@ -425,13 +444,17 @@ function MedicalStatus({ patient, medicalHistory, consent, consentState }) {
     : [];
 
   return (
-    // A full-width strip: the allergy notice beside the other safety facts,
-    // so it stays short enough to leave the timeline on the first screen.
+    // One row of safety facts, allergies first, so the strip stays short
+    // enough to leave the visits on the first screen.
     <Panel title="Medical Status">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <AllergyNotice medicalHistory={medicalHistory} />
-        {rows.length > 0 && <DetailGrid rows={rows} />}
-      </div>
+      {medicalHistory ? (
+        <DetailGrid rows={rows} columnsClass="grid-cols-2 lg:grid-cols-4" />
+      ) : (
+        <p className="text-sm text-amber-900">
+          <span className="font-semibold">No medical history on file.</span> Ask about
+          allergies and medication before treatment.
+        </p>
+      )}
       <ConsentLine consent={consent} loadState={consentState} />
     </Panel>
   );
@@ -459,10 +482,7 @@ function ConsentLine({ consent, loadState }) {
   ].filter(Boolean);
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <p className="flex items-center gap-2 text-sm text-gray-700">
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00685F]" aria-hidden="true" />
-        <span>Consent on file: {details.join(", ")}.</span>
-      </p>
+      <p className="text-sm text-gray-700">Consent on file: {details.join(", ")}.</p>
       <PrintConsentButton consentId={consent.id} />
     </div>
   );
@@ -532,9 +552,8 @@ function PrintConsentButton({ consentId }) {
         type="button"
         onClick={handlePrintClick}
         disabled={isBusy}
-        className={`${secondaryButtonClass} flex items-center gap-2 text-sm`}
+        className={`${secondaryButtonClass} text-sm`}
       >
-        <Printer className="h-4 w-4" aria-hidden="true" />
         {isFetching ? "Loading..." : "Print consent"}
       </button>
       {loadFailed && (
@@ -556,43 +575,21 @@ const DIAGNOSTIC_COLUMNS = [
   ["cold_test", "Cold"],
 ];
 
-// The newest Diagnostic Tests form: per-tooth results, then the dentist's
-// interpretation, diagnosis and plan. Older forms stay in the database; the
-// side column shows the one that matters now.
-function DiagnosticFindings({ diagnosticTests, loadState }) {
-  const latest = diagnosticTests[0];
-
-  if (loadState === "loading") {
-    return (
-      <Panel title="Diagnostic Tests">
-        <p className="text-sm text-gray-600">Loading...</p>
-      </Panel>
-    );
-  }
-  if (loadState === "error") {
-    return (
-      <Panel title="Diagnostic Tests">
-        <p className="text-sm text-gray-600">Diagnostic tests couldn&apos;t be loaded.</p>
-      </Panel>
-    );
-  }
-  if (!latest) {
-    return (
-      <Panel title="Diagnostic Tests">
-        <p className="text-sm text-gray-600">No diagnostic tests recorded yet.</p>
-      </Panel>
-    );
-  }
-
-  const results = latest.diagnostic_test_results;
+// One Diagnostic Tests form, under the day it was recorded: per-tooth
+// results, then the dentist's interpretation, diagnosis and plan. It used to
+// sit in the narrow side column, where the table was cut off after
+// "Percussion"; at the visit list's full width all six columns fit.
+function DiagnosticTestDetails({ test }) {
+  const results = test.diagnostic_test_results;
   // Numbered on their own lines, as they were typed in the form.
   const numbered = (items) =>
     items.length > 0 ? items.map((item, index) => `${index + 1}. ${item}`).join("\n") : null;
 
   return (
-    <Panel title="Diagnostic Tests" subtitle={`Recorded ${formatDate(latest.created_at)}`}>
+    <section aria-label="Diagnostic tests">
+      <h4 className="mb-3 text-base font-bold text-gray-900">Diagnostic tests</h4>
       {results.length > 0 && (
-        <div className="-mx-5 mb-4 overflow-x-auto">
+        <div className="mb-3 overflow-x-auto rounded-lg border border-gray-200">
           <table className="w-full min-w-[28rem] border-collapse text-sm">
             <thead>
               <tr>
@@ -617,15 +614,15 @@ function DiagnosticFindings({ diagnosticTests, loadState }) {
           </table>
         </div>
       )}
-      <DetailGrid
-        singleColumn
+      <FactList
+        emptyText="No interpretation, diagnosis or plan was written."
         rows={[
-          ["Radiographic interpretation", latest.radiographic_interpretation],
-          ["Tentative diagnosis", numbered(latest.tentative_diagnosis)],
-          ["Recommended treatment plan", numbered(latest.treatment_plan)],
+          ["Radiographic interpretation", test.radiographic_interpretation],
+          ["Tentative diagnosis", numbered(test.tentative_diagnosis)],
+          ["Treatment plan", numbered(test.treatment_plan)],
         ]}
       />
-    </Panel>
+    </section>
   );
 }
 
@@ -635,38 +632,15 @@ function describeSmoking(medicalHistory) {
   return sticks ? `Yes, ${sticks} sticks a day` : "Yes";
 }
 
-function AllergyNotice({ medicalHistory }) {
-  if (!medicalHistory) {
-    return (
-      <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-        <div className="flex flex-col gap-3 text-sm">
-          <p>
-            <span className="font-semibold">No medical history on file.</span> Ask
-            about allergies and medication before treatment.
-          </p>
-        </div>
-      </div>
-    );
-  }
-  if (medicalHistory.has_allergies) {
-    return (
-      <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
-        <div>
-          <p className="font-semibold">Allergies</p>
-          <p className="font-medium">{medicalHistory.allergy_details || "Yes (not specified)"}</p>
-        </div>
-      </div>
-    );
-  }
+// Allergies are in the same row as the other facts, without a red card
+// (the user found it heavy). A known allergy is still set apart in bold red,
+// and the "Allergies" label says what it is, so colour is not the only cue.
+function AllergyValue({ medicalHistory }) {
+  if (!medicalHistory.has_allergies) return "None reported";
   return (
-    <div className="flex items-start gap-3 rounded-lg bg-gray-50 p-4 text-gray-800">
-      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#00685F]" aria-hidden="true" />
-      <p className="text-sm">
-        <span className="font-semibold">No allergies</span> reported at intake.
-      </p>
-    </div>
+    <span className="font-semibold text-red-700">
+      {medicalHistory.allergy_details || "Yes (not specified)"}
+    </span>
   );
 }
 
@@ -683,6 +657,7 @@ function VisitTimeline({
   timeline,
   appointmentsState,
   imagesState,
+  diagnosticTestsState,
   onRetryVisits,
   onView,
   onEdit,
@@ -707,7 +682,8 @@ function VisitTimeline({
   const isEmpty = appointmentsState === "ready" && upcoming.length === 0 && days.length === 0;
 
   return (
-    <Panel title="Visit Timeline" subtitle={summary} isContainer>
+    // No panel title: the "Visits" tab above already names it.
+    <Panel subtitle={summary} isContainer>
       {appointmentsState === "error" && (
         <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
           Visits couldn&apos;t be loaded, so only{" "}
@@ -722,6 +698,12 @@ function VisitTimeline({
         </p>
       )}
 
+      {diagnosticTestsState === "error" && (
+        <p className="mb-4 text-sm text-gray-600">
+          Diagnostic tests couldn&apos;t be loaded, so they are missing from the days below.
+        </p>
+      )}
+
       {upcoming.length > 0 && <UpcomingVisits visits={upcoming} onView={onView} onEdit={onEdit} />}
 
       {isEmpty && (
@@ -732,12 +714,12 @@ function VisitTimeline({
       )}
 
       {visibleDays.length > 0 && (
-        <ol aria-label="Past and other visits, newest first">
+        <ol aria-label="Past and other visits, newest first" className="divide-y divide-gray-200">
           {visibleDays.map((day, index) => (
             <TimelineDay
               key={day.date}
               day={day}
-              isLast={index === visibleDays.length - 1}
+              startsOpen={index === 0}
               onView={onView}
               onEdit={onEdit}
               onImagesChanged={onImagesChanged}
@@ -783,77 +765,77 @@ function UpcomingVisits({ visits, onView, onEdit }) {
   );
 }
 
-// One day on the spine: its visits, then that day's exam and images behind
-// a button, so the timeline stays calm until staff ask for the detail.
-function TimelineDay({ day, isLast, onView, onEdit, onImagesChanged }) {
-  const [isOpen, setIsOpen] = useState(false);
+// One day: the date on the left (above it when the panel is narrow), then
+// that day's visits, and its exam, diagnostic tests and images behind a
+// button. The newest day starts open, because its exam is what the dentist
+// checks before treating; older days stay closed so the list stays short.
+function TimelineDay({ day, startsOpen, onView, onEdit, onImagesChanged }) {
+  const [isOpen, setIsOpen] = useState(startsOpen);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const detailsId = `day-${day.date}-details`;
-  const hasDetails = day.exams.length > 0 || day.images.length > 0;
+  const hasDetails =
+    day.exams.length > 0 || day.diagnosticTests.length > 0 || day.images.length > 0;
 
   return (
-    <li className="relative pb-6 pl-8 last:pb-0">
-      {/* The spine: a 1px rule from this day's dot down to the next day. */}
-      {!isLast && (
-        <span aria-hidden="true" className="absolute top-4 bottom-0 left-[7px] w-px bg-gray-200" />
-      )}
-      <span
-        aria-hidden="true"
-        className="absolute top-1.5 left-0 h-[15px] w-[15px] rounded-full border-2 border-white bg-gray-300 ring-1 ring-gray-300"
-      />
-
+    <li className="grid grid-cols-1 gap-x-6 gap-y-1 py-5 first:pt-0 last:pb-0 @xl:grid-cols-[8rem_minmax(0,1fr)]">
       <h3 className="font-semibold text-gray-900 tabular-nums">{formatDate(day.date)}</h3>
 
-      {day.visits.length > 0 && (
-        <ul className="divide-y divide-gray-100">
-          {day.visits.map((appointment) => (
-            <VisitRow
-              key={appointment.id}
-              appointment={appointment}
-              onView={() => onView(appointment)}
-              onEdit={() => onEdit(appointment)}
-            />
-          ))}
-        </ul>
-      )}
-      {day.visits.length === 0 && (
-        <p className="mt-1 text-sm text-gray-600">{describeRecordsOnly(day)}</p>
-      )}
+      <div className="min-w-0">
+        {day.visits.length > 0 && (
+          // The first row's top padding is dropped so it lines up with the date.
+          <ul className="divide-y divide-gray-100 [&>li:first-child]:pt-0">
+            {day.visits.map((appointment) => (
+              <VisitRow
+                key={appointment.id}
+                appointment={appointment}
+                onView={() => onView(appointment)}
+                onEdit={() => onEdit(appointment)}
+              />
+            ))}
+          </ul>
+        )}
+        {day.visits.length === 0 && (
+          <p className="text-sm text-gray-600">{describeRecordsOnly(day)}</p>
+        )}
 
-      {hasDetails && (
-        <>
-          <DisclosureButton
-            isOpen={isOpen}
-            onToggle={() => setIsOpen((previous) => !previous)}
-            controls={detailsId}
-          >
-            {isOpen ? "Hide" : "Show"} {describeAttachments(day)}
-          </DisclosureButton>
-
-          {isOpen && (
-            <div
-              id={detailsId}
-              className="mt-4 flex flex-col gap-5 transition-opacity duration-200 ease-smooth starting:opacity-0 motion-reduce:transition-none"
+        {hasDetails && (
+          <>
+            <DisclosureButton
+              isOpen={isOpen}
+              onToggle={() => setIsOpen((previous) => !previous)}
+              controls={detailsId}
             >
-              {day.exams.map((exam) => (
-                <ExamDetails key={exam.id} exam={exam} />
-              ))}
-              {day.images.length > 0 && (
-                <section>
-                  <h4 className="mb-3 text-sm font-medium text-gray-700">Images</h4>
-                  <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3">
-                    {day.images.map((image, index) => (
-                      <li key={image.id}>
-                        <ImageThumbnail image={image} onOpen={() => setLightboxIndex(index)} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </div>
-          )}
-        </>
-      )}
+              {isOpen ? "Hide" : "Show"} {describeAttachments(day)}
+            </DisclosureButton>
+
+            {isOpen && (
+              <div
+                id={detailsId}
+                className="mt-3 flex flex-col gap-6 rounded-lg border border-gray-200 p-4 transition-opacity duration-200 ease-smooth starting:opacity-0 motion-reduce:transition-none"
+              >
+                {day.exams.map((exam) => (
+                  <ExamDetails key={exam.id} exam={exam} />
+                ))}
+                {day.diagnosticTests.map((test) => (
+                  <DiagnosticTestDetails key={test.id} test={test} />
+                ))}
+                {day.images.length > 0 && (
+                  <section aria-label="Images">
+                    <h4 className="mb-3 text-base font-bold text-gray-900">Images</h4>
+                    <ul className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3">
+                      {day.images.map((image, index) => (
+                        <li key={image.id}>
+                          <ImageThumbnail image={image} onOpen={() => setLightboxIndex(index)} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       {lightboxIndex !== null && day.images[lightboxIndex] && (
         <ImageLightbox
@@ -871,20 +853,38 @@ function TimelineDay({ day, isLast, onView, onEdit, onImagesChanged }) {
   );
 }
 
-// "exam and 2 images", "exam", "2 images"
-function describeAttachments(day) {
-  const parts = [];
-  if (day.exams.length > 0) parts.push(day.exams.length === 1 ? "exam" : `${day.exams.length} exams`);
-  if (day.images.length > 0) parts.push(countLabel(day.images.length, "image", "images"));
-  return parts.join(" and ");
+// ["exam"] -> "exam"; ["exam", "2 images"] -> "exam and 2 images";
+// three or more -> "exam, diagnostic tests and 2 images"
+function joinWithAnd(parts) {
+  if (parts.length <= 2) return parts.join(" and ");
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
-// For a day with records but no booked visit, e.g. an exam done at intake.
-function describeRecordsOnly(day) {
-  if (day.exams.length > 0 && day.images.length > 0) return "Exam and images recorded";
-  if (day.exams.length > 0) return "Exam recorded";
-  return "Images uploaded";
+// What a day holds besides its visits: "exam", "diagnostic tests", "2 images"
+function listAttachments(day) {
+  const parts = [];
+  if (day.exams.length > 0) parts.push(day.exams.length === 1 ? "exam" : `${day.exams.length} exams`);
+  if (day.diagnosticTests.length > 0) parts.push("diagnostic tests");
+  if (day.images.length > 0) parts.push(countLabel(day.images.length, "image", "images"));
+  return parts;
 }
+
+// For the "Show ..." button: "exam and 2 images"
+function describeAttachments(day) {
+  return joinWithAnd(listAttachments(day));
+}
+
+// For a day with records but no booked visit, e.g. an exam done at intake:
+// "Exam and diagnostic tests recorded"
+function describeRecordsOnly(day) {
+  const sentence = `${describeAttachments(day)} recorded`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
+
+// Plain-word View and Edit buttons instead of eye and pencil icons: the words
+// are clearer, and the row has room for them.
+const rowTextButtonClass =
+  "pointer-coarse:min-h-11 rounded px-2 py-1 text-sm font-medium text-[#00685F] cursor-pointer hover:bg-[#F0FDFA] hover:text-[#004D45] focus-visible:outline-2 focus-visible:outline-[#00685F]";
 
 function VisitRow({ appointment, showDate = false, onTint = false, onView, onEdit }) {
   const description = `${appointment.service} on ${formatDate(appointment.appointment_date)}`;
@@ -893,9 +893,9 @@ function VisitRow({ appointment, showDate = false, onTint = false, onView, onEdi
     : formatTime(appointment.start_time);
 
   return (
-    // Goes side by side only when the timeline panel itself is wide enough
-    // (@xl, a container query), not when the screen is: with the sidebar
-    // open, a tablet's panel is too narrow and the service name got crushed.
+    // Goes side by side only when the panel itself is wide enough (@xl, a
+    // container query), not when the screen is: with the sidebar open, a
+    // tablet's panel is too narrow and the service name got crushed.
     <li className="flex flex-col gap-2 py-3 @xl:flex-row @xl:items-center @xl:gap-4">
       <p className={`text-sm text-gray-600 tabular-nums @xl:shrink-0 ${showDate ? "@xl:w-44" : "@xl:w-20"}`}>
         {when}
@@ -908,22 +908,22 @@ function VisitRow({ appointment, showDate = false, onTint = false, onView, onEdi
       </div>
       <div className="flex items-center justify-between gap-2 @xl:justify-end">
         <StatusPill status={appointment.status} onTint={onTint} />
-        <div className="flex items-center">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onView}
             aria-label={`View ${description}`}
-            className={`${rowActionButtonClass} p-2`}
+            className={rowTextButtonClass}
           >
-            <Eye className="h-4 w-4" aria-hidden="true" />
+            View
           </button>
           <button
             type="button"
             onClick={onEdit}
             aria-label={`Edit ${description}`}
-            className={`${rowActionButtonClass} p-2`}
+            className={rowTextButtonClass}
           >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Edit
           </button>
         </div>
       </div>
@@ -965,11 +965,9 @@ function StatusPill({ status, onTint = false }) {
 }
 
 /* ---------- Dental history (intake form) ---------- */
-// Short by default so the side column stays calm: the reason for the visit
-// is what staff check most, the rest of the intake answers open on demand.
+// Shown in full: it has its own tab now, so there is room for every answer
+// without hiding them behind a button.
 function DentalHistory({ medicalHistory }) {
-  const [isOpen, setIsOpen] = useState(false);
-
   if (!medicalHistory) {
     return (
       <Panel title="Dental History">
@@ -980,43 +978,27 @@ function DentalHistory({ medicalHistory }) {
 
   return (
     <Panel title="Dental History" subtitle={`Intake form, ${formatDate(medicalHistory.created_at)}`}>
-      <DetailGrid singleColumn rows={[["Reason for visit", medicalHistory.chief_complaint]]} />
-      {isOpen && (
-        <div
-          id="intake-form-details"
-          className="mt-4 transition-opacity duration-200 ease-smooth starting:opacity-0 motion-reduce:transition-none"
-        >
-          <DetailGrid
-            singleColumn
-            rows={[
-              ["Present illness", medicalHistory.present_illness],
-              ["Gums bleed", toYesNo(medicalHistory.gums_bleed)],
-              [
-                "Previous cleaning",
-                withWhen(toYesNo(medicalHistory.had_prophylaxis), medicalHistory.prophylaxis_when),
-              ],
-              [
-                "Previous extraction",
-                withWhen(toYesNo(medicalHistory.had_extraction), medicalHistory.extraction_when),
-              ],
-              ["Denture", toReadable(medicalHistory.denture_type)],
-            ]}
-          />
-        </div>
-      )}
-      <DisclosureButton
-        isOpen={isOpen}
-        onToggle={() => setIsOpen((previous) => !previous)}
-        controls="intake-form-details"
-      >
-        {isOpen ? "Hide full intake form" : "Show full intake form"}
-      </DisclosureButton>
+      <DetailGrid
+        rows={[
+          ["Reason for visit", medicalHistory.chief_complaint],
+          ["Present illness", medicalHistory.present_illness],
+          ["Gums bleed", toYesNo(medicalHistory.gums_bleed)],
+          [
+            "Previous cleaning",
+            withWhen(toYesNo(medicalHistory.had_prophylaxis), medicalHistory.prophylaxis_when),
+          ],
+          [
+            "Previous extraction",
+            withWhen(toYesNo(medicalHistory.had_extraction), medicalHistory.extraction_when),
+          ],
+          ["Denture", toReadable(medicalHistory.denture_type)],
+        ]}
+      />
     </Panel>
   );
 }
 
-// The small green "Show ... / Hide ..." toggle used by timeline days and
-// the intake form.
+// The small green "Show ... / Hide ..." toggle used by the visit days.
 function DisclosureButton({ isOpen, onToggle, controls, children }) {
   return (
     <button
@@ -1060,53 +1042,76 @@ function describeExamArea(exam, areaKey) {
   return notes || "Not marked normal";
 }
 
-// One exam's details, shown when its day on the timeline is opened.
+// "Bright red" -> "colour bright red"; nothing when the answer is blank.
+function labelled(label, value) {
+  return value ? `${label} ${value.toLowerCase()}` : null;
+}
+
+// Joins the parts that were recorded, or null when none were.
+function joinRecorded(parts) {
+  const recorded = parts.filter(Boolean);
+  return recorded.length > 0 ? recorded.join(" · ") : null;
+}
+
+// One exam as short lines a dentist can scan, instead of 22 boxes:
+// - blank answers are left out (they were not recorded), not shown as dashes;
+// - the areas ticked Normal with no note share one "Normal" line, so an area
+//   that needs attention stands on its own line.
+// Which answers count as normal is the form's own Normal tick, never guessed.
 function ExamDetails({ exam }) {
+  const plainNormalAreas = EXAM_AREAS.filter(
+    (area) => exam[`${area.key}_normal`] && !exam[`${area.key}_notes`],
+  );
+  const otherAreaRows = EXAM_AREAS.filter((area) => !plainNormalAreas.includes(area)).map(
+    (area) => [area.label, describeExamArea(exam, area.key)],
+  );
   const hygiene = [toReadable(exam.oral_hygiene), toReadable(exam.hygiene_severity)]
     .filter(Boolean)
     .join(", ");
 
   return (
-    <article aria-label="Examination" className="flex flex-col gap-5">
-      <ExamGroup title="Vital signs">
-        <DetailGrid
-          rows={[
-            ["Blood pressure", exam.blood_pressure ? `${exam.blood_pressure} mmHg` : null],
-            ["Pulse rate", exam.pulse_rate ? `${exam.pulse_rate} per minute` : null],
-            ["Respiratory rate", exam.respiratory_rate ? `${exam.respiratory_rate} per minute` : null],
-            ["Temperature", exam.temperature ? `${exam.temperature} °C` : null],
-          ]}
-        />
-      </ExamGroup>
-
-      <ExamGroup title="Extraoral and intraoral">
-        <DetailGrid rows={EXAM_AREAS.map((area) => [area.label, describeExamArea(exam, area.key)])} />
-      </ExamGroup>
-
-      <ExamGroup title="Occlusion and gums">
-        <DetailGrid
-          rows={[
-            ["Molar relationship", exam.molar_relationship],
-            ["Canine relationship", exam.canine_relationship],
-            ["Classification", exam.occlusion_classification],
-            ["Gingiva", toReadable(exam.gingiva)],
-            ["Gum colour", toReadable(exam.gingiva_color)],
-            ["Gum consistency", toReadable(exam.gingiva_consistency)],
-            ["Oral hygiene", hygiene || null],
-            ["Soft deposits", toReadable(exam.soft_deposits)],
-            ["Hard deposits", toReadable(exam.hard_deposits)],
-          ]}
-        />
-      </ExamGroup>
-    </article>
-  );
-}
-
-function ExamGroup({ title, children }) {
-  return (
-    <section>
-      <h4 className="mb-3 text-sm font-medium text-gray-700">{title}</h4>
-      {children}
+    <section aria-label="Exam">
+      <h4 className="mb-3 text-base font-bold text-gray-900">Exam</h4>
+      <FactList
+        emptyText="Nothing was recorded in this exam."
+        rows={[
+          [
+            "Vital signs",
+            joinRecorded([
+              exam.blood_pressure && `BP ${exam.blood_pressure} mmHg`,
+              exam.pulse_rate && `pulse ${exam.pulse_rate}/min`,
+              exam.respiratory_rate && `respiration ${exam.respiratory_rate}/min`,
+              exam.temperature && `temperature ${exam.temperature} °C`,
+            ]),
+          ],
+          ["Normal", plainNormalAreas.map((area) => area.label).join(", ") || null],
+          ...otherAreaRows,
+          [
+            "Gums",
+            joinRecorded([
+              labelled("gingiva", toReadable(exam.gingiva)),
+              labelled("colour", toReadable(exam.gingiva_color)),
+              labelled("consistency", toReadable(exam.gingiva_consistency)),
+            ]),
+          ],
+          ["Oral hygiene", hygiene || null],
+          [
+            "Deposits",
+            joinRecorded([
+              labelled("soft", toReadable(exam.soft_deposits)),
+              labelled("hard", toReadable(exam.hard_deposits)),
+            ]),
+          ],
+          [
+            "Occlusion",
+            joinRecorded([
+              exam.molar_relationship && `molar ${exam.molar_relationship}`,
+              exam.canine_relationship && `canine ${exam.canine_relationship}`,
+              exam.occlusion_classification,
+            ]),
+          ],
+        ]}
+      />
     </section>
   );
 }
@@ -1131,7 +1136,6 @@ function PersonalDetails({ patient }) {
   return (
     <Panel title="Personal and Contact">
       <DetailGrid
-        singleColumn
         rows={[
           ["Mobile / phone", <PhoneLink key="phone" number={patient.contact_number} />],
           ["Email", formatEmailForWrapping(patient.email)],
@@ -1151,11 +1155,12 @@ function PersonalDetails({ patient }) {
 // A flat staff panel (DESIGN.md: 1px border, 8px corners, 20px padding, no
 // shadow). Headings carry no icon: the words are enough, and an icon on every
 // heading is decoration. isContainer lets children size to the panel (@xl).
+// title is optional, for a panel a tab already names.
 function Panel({ title, subtitle, isContainer = false, children }) {
   return (
     <section className={`${panelClass} p-5 ${isContainer ? "@container" : ""}`}>
       <div className="mb-4">
-        <h2 className="text-lg font-bold text-gray-900">{title}</h2>
+        {title && <h2 className="text-lg font-bold text-gray-900">{title}</h2>}
         {subtitle && <p className="mt-0.5 text-sm text-gray-600">{subtitle}</p>}
       </div>
       {children}
@@ -1166,19 +1171,41 @@ function Panel({ title, subtitle, isContainer = false, children }) {
 // rows: [[label, value], ...] shown as label-above-value pairs. On wider
 // screens they flow into 2-3 columns so short answers don't leave most of
 // the panel empty. An empty value shows a dash so a blank answer is visibly
-// blank rather than a missing line.
-function DetailGrid({ rows, singleColumn = false }) {
+// blank rather than a missing line. columnsClass overrides the columns, e.g.
+// four across for Medical Status's four facts.
+function DetailGrid({ rows, singleColumn = false, columnsClass = null }) {
   // Two columns even on phones: most answers are a word or two ("Normal",
   // "Class I"), and one column made the exam a very long scroll.
-  const columns = singleColumn ? "grid-cols-1" : "grid-cols-2 xl:grid-cols-3";
+  const defaultColumns = singleColumn ? "grid-cols-1" : "grid-cols-2 xl:grid-cols-3";
+  const columns = columnsClass || defaultColumns;
   return (
     <dl className={`grid ${columns} gap-x-6 gap-y-4`}>
       {rows.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className="text-sm text-gray-600">{label}</dt>
+          <dt className="text-sm font-semibold text-gray-800">{label}</dt>
           <dd className="mt-0.5 whitespace-pre-line text-gray-900 [overflow-wrap:anywhere]">
             {value === null || value === undefined || value === "" ? "—" : value}
           </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+// rows: [[label, value], ...] as one line each, the label in a fixed column
+// on the left (above the value on a phone), so a day's exam reads top to
+// bottom like a list. Unlike DetailGrid, blank answers are left out.
+function FactList({ rows, emptyText }) {
+  const recordedRows = rows.filter(([, value]) => value !== null && value !== undefined && value !== "");
+  if (recordedRows.length === 0) {
+    return <p className="text-sm text-gray-600">{emptyText}</p>;
+  }
+  return (
+    <dl className="flex flex-col gap-2">
+      {recordedRows.map(([label, value]) => (
+        <div key={label} className="grid grid-cols-1 gap-x-4 sm:grid-cols-[13rem_minmax(0,1fr)]">
+          <dt className="text-sm font-semibold text-gray-800">{label}</dt>
+          <dd className="whitespace-pre-line text-gray-900 [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
     </dl>
