@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CircleHelp, Maximize2, Minimize2, RotateCcw } from "lucide-react";
-import { canMarkTooth, findClassOption, findCondition, isBabyTooth, markableTeethText } from "@/lib/cavityClasses";
+import { canMarkTooth, describeFinding, findClassOption, isBabyTooth, markableTeethText } from "@/lib/cavityClasses";
 import { placeOnTooth } from "@/lib/toothFindings";
 import { fetchChartDates, fetchChartForDate, saveChartNote, saveToothFindings } from "@/lib/dentalCharts";
 import { getClinicDateString } from "@/lib/appointmentTimes";
@@ -951,10 +951,10 @@ function withChartDate(chartDates, date) {
   return [...chartDates, date].sort().reverse();
 }
 
-// "Class 2 Mesial caries, Class 5 restoration"
+// "Class 2 Mesial caries, Class 5 restoration" or "Missing (extracted)"
 function describeFindings(findingsToDescribe) {
   return findingsToDescribe
-    .map((finding) => `${findClassOption(finding.classId).label} ${findCondition(finding.conditionId).label.toLowerCase()}`)
+    .map((finding) => describeFinding(finding.classId, finding.conditionId))
     .join(", ");
 }
 

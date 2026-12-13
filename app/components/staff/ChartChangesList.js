@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { findClassOption, findCondition } from "@/lib/cavityClasses";
+import { describeFinding } from "@/lib/cavityClasses";
 import { fetchChartChanges } from "@/lib/dentalCharts";
 import { panelClass, secondaryButtonClass } from "./staffStyles";
 
@@ -22,15 +22,10 @@ function formatChangedAt(changedAt) {
   });
 }
 
-// "Class 2 Mesial caries". The log keeps the raw database ids, so an id
-// this screen doesn't know (a class added or renamed later) is shown as it
-// is instead of breaking the list.
+// "Class 2 Mesial caries" or "Missing (extracted)". The log keeps the raw
+// database ids; describeFinding shows an id it doesn't know as it is.
 function describeLoggedFinding(finding) {
-  const classOption = findClassOption(finding.class_id);
-  const condition = findCondition(finding.condition_id);
-  const classText = classOption ? classOption.label : finding.class_id;
-  const conditionText = condition ? condition.label.toLowerCase() : finding.condition_id;
-  return `${classText} ${conditionText}`;
+  return describeFinding(finding.class_id, finding.condition_id);
 }
 
 // The findings in `list` that `otherList` doesn't have; a finding is its

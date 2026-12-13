@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Check, X } from "lucide-react";
-import { CONDITIONS, PICKER_GROUPS, canMarkTooth, findClassOption, findCondition } from "@/lib/cavityClasses";
+import { CONDITIONS, EXTRACTION_CONDITIONS, PICKER_GROUPS, canMarkTooth, describeFinding, findClassOption } from "@/lib/cavityClasses";
 import { panelClass, rowActionButtonClass } from "./staffStyles";
 
 // The dentist's own drawings, cut from the class sheets (one example tooth
@@ -115,8 +115,30 @@ function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspe
   return (
     <div role="group" aria-label={pickerGroup.label}>
       <h3 className="pb-1 text-sm font-medium text-gray-600">{pickerGroup.label}</h3>
-      {/* flex-wrap: on a phone the six Front teeth columns are wider than
-          the strip, so they wrap instead of pushing the page sideways. */}
+      {pickerGroup.isExtraction ? (
+        // Two worded buttons, one above the other like a class's red and
+        // blue drawings, under the same kind of heading.
+        <div className="flex flex-col gap-1">
+          {EXTRACTION_CONDITIONS.map((condition) => (
+            <ExtractionButton
+              key={condition.id}
+              condition={condition}
+              pickerGroup={pickerGroup}
+              isSelected={
+                selected?.classId === condition.classId &&
+                selected?.conditionId === condition.id &&
+                selected?.pickerGroupId === pickerGroup.id
+              }
+              isOnTooth={isOnTooth(findClassOption(condition.classId), condition, pickerGroup.id)}
+              inspectedTooth={inspectedTooth}
+              onSelect={onSelect}
+              isReadOnly={isReadOnly}
+            />
+          ))}
+        </div>
+      ) : (
+      // flex-wrap: on a phone the six Front teeth columns are wider than
+      // the strip, so they wrap instead of pushing the page sideways.
       <div className="flex flex-wrap gap-1">
         {pickerGroup.classIds.map((classId) => (
           <FindingColumn
@@ -132,7 +154,41 @@ function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspe
           />
         ))}
       </div>
+      )}
     </div>
+  );
+}
+
+// "Missing" or "For extraction", written in the extraction red. Same states
+// as a drawing (FindingButton): a thick dark ring when chosen, a light
+// background and a check badge when it is on the double-clicked tooth, and
+// disabled on a read-only chart. No drawing: the dentist's sheets have none.
+function ExtractionButton({ condition, pickerGroup, isSelected, isOnTooth, inspectedTooth, onSelect, isReadOnly }) {
+  const label = `${pickerGroup.label}: ${condition.label}${isOnTooth ? `, on tooth ${inspectedTooth}` : ""}`;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect({ classId: condition.classId, conditionId: condition.id, pickerGroupId: pickerGroup.id })}
+      aria-label={label}
+      title={label}
+      aria-pressed={isSelected}
+      disabled={isReadOnly}
+      style={{ color: condition.color, ...(isOnTooth ? { backgroundColor: condition.hintColor } : {}) }}
+      className={`relative h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed ${
+        isOnTooth ? "" : "disabled:opacity-50"
+      } ${isSelected ? "ring-2 ring-offset-1 ring-gray-900" : "enabled:hover:bg-gray-100"}`}
+    >
+      {condition.buttonLabel}
+      {isOnTooth && (
+        <span
+          aria-hidden="true"
+          className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-white"
+          style={{ backgroundColor: condition.color }}
+        >
+          <Check className="h-3.5 w-3.5" strokeWidth={3} />
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -152,7 +208,7 @@ function InspectedToothBar({ toothNumber, toothFindings, onClose }) {
     toothFindings.length === 0
       ? "No findings yet."
       : toothFindings
-          .map((finding) => `${findClassOption(finding.classId).label} ${findCondition(finding.conditionId).label.toLowerCase()}`)
+          .map((finding) => describeFinding(finding.classId, finding.conditionId))
           .join(", ");
   return (
     <div role="status" className="flex w-full items-start gap-2 rounded-lg bg-gray-50 p-2 text-sm">

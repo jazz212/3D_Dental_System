@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { findClassOption, findCondition } from "@/lib/cavityClasses";
+import { describeFinding, findCondition } from "@/lib/cavityClasses";
 import { panelClass, rowActionButtonClass } from "./staffStyles";
 
 // The marks placed on the 3D chart, written out, so a finding can be read
@@ -21,8 +21,8 @@ export default function FindingsList({ findings, onRemove = null, isLoading = fa
       ) : (
         <ul className="mt-2 divide-y divide-gray-100">
           {findings.map((finding) => {
-            const classOption = findClassOption(finding.classId);
             const condition = findCondition(finding.conditionId);
+            const name = describeFinding(finding.classId, finding.conditionId);
             return (
               <li key={finding.id} className="flex items-center gap-2 py-1 text-sm">
                 <span
@@ -31,13 +31,13 @@ export default function FindingsList({ findings, onRemove = null, isLoading = fa
                   style={{ backgroundColor: condition.color }}
                 />
                 <span className="flex-1">
-                  Tooth {finding.toothNumber} · {classOption.label} · {condition.label}
+                  Tooth {finding.toothNumber} · {name}
                 </span>
                 {onRemove && (
                   <button
                     type="button"
                     onClick={() => onRemove(finding.id)}
-                    aria-label={`Remove tooth ${finding.toothNumber} ${classOption.label} ${condition.label}`}
+                    aria-label={`Remove tooth ${finding.toothNumber} ${name}`}
                     className={rowActionButtonClass}
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
