@@ -1,15 +1,18 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, CalendarClock, CalendarPlus, CalendarX, Hourglass } from "lucide-react";
+import { Bell } from "lucide-react";
 import { fetchNotificationBooking, useNotifications } from "@/lib/notifications";
 import { formatStoredAge } from "@/lib/age";
 
-const TYPE_ICONS = {
-  new_booking: CalendarPlus,
-  cancelled: CalendarX,
-  pending_reminder: Hourglass,
-  visits_tomorrow: CalendarClock,
+// A short word for each type, shown above the message instead of an icon:
+// the same calendar icon on every row said nothing, a word says what
+// happened. Cancelled is red because it frees a slot staff may need to fill.
+const TYPE_LABELS = {
+  new_booking: { text: "New request", className: "text-[#00685F]" },
+  cancelled: { text: "Cancelled", className: "text-red-700" },
+  pending_reminder: { text: "Reminder", className: "text-amber-800" },
+  visits_tomorrow: { text: "Tomorrow's visits", className: "text-[#00685F]" },
 };
 
 // Where each type leads on the dashboard. "cancelled" opens the booking
@@ -109,10 +112,12 @@ export default function NotificationBell({ open, onOpenChange, onOpenAppointment
         className="relative w-10 h-10 pointer-coarse:w-11 pointer-coarse:h-11 rounded-full flex items-center justify-center text-gray-500 hover:bg-[#F0FDFA] hover:text-[#00685F] transition-colors"
       >
         <Bell className="w-5 h-5" aria-hidden="true" />
+        {/* A small dark teal count with a white ring, so it reads as part of
+            the bell instead of a red alarm sitting on top of it. */}
         {unreadCount > 0 && (
           <span
             aria-hidden="true"
-            className="absolute top-1 right-1 min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-red-600 text-white text-[0.6875rem] font-semibold leading-[1.125rem] text-center tabular-nums"
+            className="absolute top-0.5 right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-[#004D45] ring-2 ring-white text-white text-[0.6875rem] font-semibold leading-[1.125rem] text-center tabular-nums"
           >
             {badge}
           </span>
@@ -122,8 +127,10 @@ export default function NotificationBell({ open, onOpenChange, onOpenAppointment
       {open && (
         // Phones: spans the screen under the top bar. From sm: a dropdown
         // under the bell, like the search results.
-        <div className="fixed inset-x-4 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:w-96 mt-2 z-40 rounded-xl border border-gray-200 bg-white shadow-lg">
-          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
+        // 8px corners like the other staff panels; the shadow stays because
+        // it floats over the page.
+        <div className="fixed inset-x-4 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:w-96 mt-2 z-40 rounded-lg border border-gray-200 bg-white shadow-lg">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-200">
             <h2 className="font-semibold text-gray-900">Notifications</h2>
             {unreadCount > 0 && (
               <button
@@ -146,7 +153,7 @@ export default function NotificationBell({ open, onOpenChange, onOpenAppointment
             ) : (
               <ul className="divide-y divide-gray-100">
                 {notifications.map((notification) => {
-                  const Icon = TYPE_ICONS[notification.type] || Bell;
+                  const typeLabel = TYPE_LABELS[notification.type];
                   const age =
                     notification.appointment &&
                     formatStoredAge(
@@ -155,40 +162,32 @@ export default function NotificationBell({ open, onOpenChange, onOpenAppointment
                     );
                   return (
                     <li key={notification.id}>
+                      {/* Unread shows only as a bold message (and "unread" for
+                          screen readers); no bar, dot or tint. */}
                       <button
                         type="button"
                         onClick={() => openNotification(notification)}
-                        className={`w-full flex gap-3 px-4 py-3 text-left hover:bg-[#F0FDFA] cursor-pointer ${
-                          notification.is_read ? "" : "bg-[#F0FDFA]/60"
-                        }`}
+                        className="w-full px-4 py-3 text-left hover:bg-gray-50 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#00685F]"
                       >
-                        <span
-                          className={`mt-0.5 w-8 h-8 shrink-0 rounded-full flex items-center justify-center ${
-                            notification.type === "cancelled"
-                              ? "bg-red-50 text-red-600"
-                              : "bg-[#F0FDFA] text-[#00685F]"
-                          }`}
-                        >
-                          <Icon className="w-4 h-4" aria-hidden="true" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={`block text-sm ${
-                              notification.is_read ? "text-gray-700" : "font-semibold text-gray-900"
-                            }`}
-                          >
-                            {notification.message}
+                        {/* Two lines: what happened and when, then the message
+                            with the patient's age, so more rows fit. */}
+                        <span className="flex items-baseline justify-between gap-3 text-xs">
+                          <span className={`font-semibold ${typeLabel?.className ?? "text-gray-600"}`}>
+                            {typeLabel?.text ?? "Notification"}
                           </span>
-                          <span className="block text-xs text-gray-500">
-                            {age ? `${age} · ` : ""}
+                          <span className="shrink-0 text-gray-500 tabular-nums">
                             {formatRelativeTime(notification.created_at, now)}
                           </span>
                         </span>
-                        {!notification.is_read && (
-                          <span className="mt-2 w-2 h-2 shrink-0 rounded-full bg-[#00685F]">
-                            <span className="sr-only">Unread</span>
-                          </span>
-                        )}
+                        <span
+                          className={`mt-0.5 block text-sm ${
+                            notification.is_read ? "text-gray-700" : "font-semibold text-gray-900"
+                          }`}
+                        >
+                          {notification.message}
+                          {age && <span className="whitespace-nowrap font-normal text-gray-500"> · {age} old</span>}
+                          {!notification.is_read && <span className="sr-only"> (unread)</span>}
+                        </span>
                       </button>
                     </li>
                   );
