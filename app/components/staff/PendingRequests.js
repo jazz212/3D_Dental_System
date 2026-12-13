@@ -57,8 +57,14 @@ export default function PendingRequests({
                   {request.requester_email}
                   {request.requester_contact_number ? ` · ${request.requester_contact_number}` : ""}
                 </p>
-                <p className="text-xs text-gray-500 truncate">
-                  {request.reason} · prefers {request.preferred_date}
+                {/* The reasons wrap instead of being cut off: a patient can
+                    tick several, and on a phone "Wisdom Tooth Surgery,
+                    X-Ray Services, ..." doesn't fit on one line. The
+                    preferred day gets its own line so it is never pushed
+                    out of view by a long reason. */}
+                <p className="text-xs text-gray-500 break-words">{request.reason}</p>
+                <p className="text-xs text-gray-500">
+                  Prefers {request.preferred_date}
                   {request.preferred_time_window ? `, ${request.preferred_time_window}` : ""}
                 </p>
               </div>

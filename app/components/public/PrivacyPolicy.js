@@ -1,3 +1,4 @@
+import { pageContainerClass, pageIntroClass, pageTitleClass, sideHeadingClass } from "./publicStyles";
 
 const sections = [
   {
@@ -52,30 +53,27 @@ const sections = [
 
 export default function PrivacyPolicy() {
   return (
-    <div>
+    // The same container and title as the booking page, so every restyled
+    // public page starts in the same place (DESIGN.md). Left-aligned like
+    // the others, and the text kept to a readable line length.
+    <div className={pageContainerClass}>
+      <h1 className={pageTitleClass}>Privacy Policy</h1>
+      <p className={pageIntroClass}>
+        How ToothPeak Dental Clinic collects, uses, and protects your personal and health information.
+      </p>
 
-      <section className="mx-auto max-w-4xl px-5 py-14 text-center sm:px-8 sm:py-20">
-        <h1 className="text-4xl font-extrabold sm:text-5xl text-[#1F4A3D] md:text-6xl">Privacy Policy</h1>
-        <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
-          How ToothPeak Dental Clinic collects, uses, and protects your personal and health information.
-        </p>
-      </section>
-
-      <section className="mx-auto max-w-3xl px-5 sm:px-8 pb-20">
-        <div className="space-y-10">
-          {sections.map(({ title, body }) => (
-            <div key={title}>
-              <h2 className="text-xl font-bold text-[#1F4A3D]">{title}</h2>
-              {body.map((paragraph) => (
-                <p key={paragraph} className="mt-3 text-gray-600">
-                  {paragraph}
-                </p>
-              ))}
-            </div>
-          ))}
-        </div>
-      </section>
-
+      <div className="mt-10 max-w-[46rem] space-y-10 lg:mt-12">
+        {sections.map(({ title, body }) => (
+          <section key={title}>
+            <h2 className={sideHeadingClass}>{title}</h2>
+            {body.map((paragraph) => (
+              <p key={paragraph} className="mt-3 text-[17px] leading-relaxed text-[#374151]">
+                {paragraph}
+              </p>
+            ))}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

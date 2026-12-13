@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 export default function Login() {
@@ -8,6 +8,17 @@ export default function Login() {
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState("");
   const [signingIn, setSigningIn] = useState(false);
+  const passwordInputRef = useRef(null);
+
+  // Enter in the email field goes on to the password instead of signing in
+  // with an empty password. If the password is already filled in (a password
+  // manager does that), Enter signs in as usual.
+  const handleEmailKeyDown = (e) => {
+    if (e.key === "Enter" && password === "") {
+      e.preventDefault();
+      passwordInputRef.current?.focus();
+    }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -53,6 +64,7 @@ export default function Login() {
           placeholder="user@toothpeaked.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          onKeyDown={handleEmailKeyDown}
           className="w-full border border-gray-300 rounded-lg px-4 py-2 outline-none focus:border-[#00685F]"
         />
         <div className="flex justify-between mt-4">
@@ -62,6 +74,7 @@ export default function Login() {
         </div>
         <input
           id="login-password"
+          ref={passwordInputRef}
           type="password"
           autoComplete="current-password"
           placeholder="••••••••"

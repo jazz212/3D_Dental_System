@@ -23,7 +23,7 @@ import {
 // The home page answers what a patient comes for, in plain rows instead of
 // a grid of cards: who we are and how to ask for a visit, whether the clinic
 // is open and where it is (on the photo header), then the address and hours
-// beside the list of treatments, then the dentists. White with one teal,
+// beside the list of treatments, with the dentists under the hours. White with one teal,
 // like the staff dashboard (DESIGN.md, decided 2026-12-09).
 
 export default function Landing() {
@@ -57,14 +57,13 @@ export default function Landing() {
           they follow the map before the long treatment list; from lg they
           sit on the right and the treatments on the wide left side. */}
       <div className={`${pageContainerClass} ${pageColumnsClass} gap-y-12 lg:items-start`}>
-        <aside aria-label="Hours and location" className="flex flex-col gap-8 lg:col-start-2 lg:row-start-1">
+        <aside aria-label="Location, hours and dentists" className="flex flex-col gap-8 lg:col-start-2 lg:row-start-1">
           <FindUs headingId="home-find-us" />
           <WeekHoursList headingId="home-hours" weekHours={savedHours} isLoading={isLoadingHours} />
+          <DentistList headingId="home-dentists" />
         </aside>
         <ServicesList />
       </div>
-
-      <DentistsBand />
     </>
   );
 }
@@ -140,22 +139,6 @@ function ServicesList() {
         All services and X-rays
         <ArrowRight aria-hidden="true" className="h-4.5 w-4.5" />
       </Link>
-    </section>
-  );
-}
-
-// The clinic's dentists on a mint band (the list itself is shared with About
-// & Location, see DentistList.js). The band has only a top border: the
-// footer's own top border closes it, so the two lines don't double up.
-function DentistsBand() {
-  return (
-    <section aria-labelledby="home-dentists" className="border-t border-[#E5E7EB] bg-[#F0FDFA]">
-      <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:py-20">
-        <h2 id="home-dentists" className={sectionHeadingClass}>
-          Your dentists
-        </h2>
-        <DentistList />
-      </div>
     </section>
   );
 }

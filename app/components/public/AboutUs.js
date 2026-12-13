@@ -64,10 +64,9 @@ export default function AboutUs() {
         <div className="flex flex-col gap-8 lg:col-start-2 lg:row-start-1">
           <FindUs headingId="about-find-us" />
           <WeekHoursList headingId="about-hours" weekHours={savedHours} isLoading={isLoadingHours} />
+          <DentistList headingId="about-dentists" />
         </div>
       </div>
-
-      <DentistsBand />
     </>
   );
 }
@@ -85,22 +84,6 @@ function AboutIntro() {
         A dental clinic in Tagaytay City for kids and adults.
       </p>
     </>
-  );
-}
-
-// The same dentists as the home page, on the same mint band. Like the home
-// page's band it is the last one on the page, so it has only a top border:
-// the footer's own top border closes it, so the two lines don't double up.
-function DentistsBand() {
-  return (
-    <section aria-labelledby="about-dentists" className="border-t border-[#E5E7EB] bg-[#F0FDFA]">
-      <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:py-20">
-        <h2 id="about-dentists" className={sectionHeadingClass}>
-          Your dentists
-        </h2>
-        <DentistList />
-      </div>
-    </section>
   );
 }
 

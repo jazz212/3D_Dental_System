@@ -15,9 +15,10 @@ const THUMBNAIL_FOLDER = "/models/cavity-marks/thumbnails";
 // the lower premolar drawings while the lower arch is shown, else the upper.
 // dentition: "baby" or "adult", the teeth model the chart shows.
 // selected / onSelect: { classId, conditionId, pickerGroupId }.
-// disabled: the chart is read-only (a past date, or not a dentist); the
-// drawings can't be chosen, but a double-clicked tooth's bar still works.
-export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch, dentition, disabled = false }) {
+// isReadOnly: the chart can't be changed (a past date not being corrected),
+// so the drawings can't be chosen; a double-clicked tooth's bar and its
+// highlighted drawings still work, so staff can still read a tooth.
+export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch, dentition, isReadOnly = false }) {
   // Only the section that fits the inspected tooth is highlighted, so a
   // premolar's Class 1 doesn't light up the Molars section too.
   const isOnTooth = (classOption, condition, pickerGroupId) =>
@@ -62,7 +63,7 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
               onSelect={onSelect}
               isOnTooth={isOnTooth}
               inspectedTooth={inspectedTooth}
-              disabled={disabled}
+              isReadOnly={isReadOnly}
             />
           ))}
         </div>
@@ -110,7 +111,7 @@ function ConditionLegend() {
 }
 
 // A heading ("Premolars"), then one column per class in that section.
-function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth, disabled }) {
+function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth, isReadOnly }) {
   return (
     <div role="group" aria-label={pickerGroup.label}>
       <h3 className="pb-1 text-sm font-medium text-gray-600">{pickerGroup.label}</h3>
@@ -127,7 +128,7 @@ function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspe
             onSelect={onSelect}
             isOnTooth={isOnTooth}
             inspectedTooth={inspectedTooth}
-            disabled={disabled}
+            isReadOnly={isReadOnly}
           />
         ))}
       </div>
@@ -167,7 +168,7 @@ function InspectedToothBar({ toothNumber, toothFindings, onClose }) {
 
 // One class: its short name ("2 MD", full name on hover), then its red and
 // blue drawings as buttons, one above the other.
-function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth, disabled }) {
+function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isOnTooth, inspectedTooth, isReadOnly }) {
   return (
     <div className="flex flex-col items-center gap-1">
       <span title={classOption.label} className="text-sm font-medium text-gray-700">
@@ -188,7 +189,7 @@ function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isO
           inspectedTooth={inspectedTooth}
           thumbnailFile={thumbnailFileFor(classOption, condition, pickerGroup, arch)}
           onSelect={onSelect}
-          disabled={disabled}
+          isReadOnly={isReadOnly}
         />
       ))}
     </div>
@@ -199,7 +200,10 @@ function FindingColumn({ classOption, pickerGroup, arch, selected, onSelect, isO
 // double-clicked tooth gets a light background in its colour and a check
 // badge, so "chosen" and "already on the tooth" never look the same.
 // The label names the section, because Class 1 and 2 appear in two of them.
-function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTooth, inspectedTooth, thumbnailFile, onSelect, disabled }) {
+// isReadOnly: the button is disabled and dimmed, except a drawing that is on
+// the double-clicked tooth, which keeps full strength so its highlight still
+// reads on a read-only chart.
+function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTooth, inspectedTooth, thumbnailFile, onSelect, isReadOnly }) {
   const label = `${pickerGroup.label}: ${classOption.label}, ${condition.label}${isOnTooth ? `, on tooth ${inspectedTooth}` : ""}`;
   return (
     <button
@@ -208,11 +212,11 @@ function FindingButton({ classOption, condition, pickerGroup, isSelected, isOnTo
       aria-label={label}
       title={label}
       aria-pressed={isSelected}
-      disabled={disabled}
+      disabled={isReadOnly}
       style={isOnTooth ? { backgroundColor: condition.hintColor } : undefined}
-      className={`relative h-11 w-14 rounded-lg bg-white cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed disabled:opacity-50 ${
-        isSelected ? "ring-2 ring-offset-1 ring-gray-900" : "enabled:hover:bg-gray-100"
-      }`}
+      className={`relative h-11 w-14 rounded-lg bg-white cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed ${
+        isOnTooth ? "" : "disabled:opacity-50"
+      } ${isSelected ? "ring-2 ring-offset-1 ring-gray-900" : "enabled:hover:bg-gray-100"}`}
     >
       <Image
         src={thumbnailFile}

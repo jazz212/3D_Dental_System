@@ -6,8 +6,8 @@ import { panelClass, rowActionButtonClass } from "./staffStyles";
 // (and removed) without hunting for it on the model.
 // isLoading: the date's chart is still on its way, so "None yet" would be
 // wrong; a loading line shows instead.
-// onRemove: leave it out when the chart is read-only; the remove buttons
-// are then not shown.
+// onRemove: null when the chart is read-only (a past date not being
+// corrected); the remove buttons are then not shown.
 export default function FindingsList({ findings, onRemove = null, isLoading = false }) {
   return (
     <section aria-label="Marked findings" className={`${panelClass} p-5`}>
@@ -15,7 +15,9 @@ export default function FindingsList({ findings, onRemove = null, isLoading = fa
       {isLoading ? (
         <p className="mt-1 text-sm text-gray-600">Loading chart…</p>
       ) : findings.length === 0 ? (
-        <p className="mt-1 text-sm text-gray-600">None yet. Choose a finding, then click a tooth.</p>
+        <p className="mt-1 text-sm text-gray-600">
+          {onRemove ? "None yet. Choose a finding, then click a tooth." : "None on this chart."}
+        </p>
       ) : (
         <ul className="mt-2 divide-y divide-gray-100">
           {findings.map((finding) => {

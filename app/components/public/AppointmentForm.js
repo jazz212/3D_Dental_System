@@ -9,13 +9,12 @@ import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
 import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
 import { mobileNumberProblem } from "@/lib/phoneNumber";
-import { describeOpenDays, hoursForDate } from "@/lib/clinicHours";
+import { describeOpenDays, hasAnyOpenDay, hoursForDate } from "@/lib/clinicHours";
 import { useClinicHours } from "@/lib/useClinicHours";
 
 // Postgres's code for a RAISE EXCEPTION without its own code: the friendly
 // field checks inside submit_appointment_request.
 const DATABASE_CHECK_FAILED = "P0001";
-
 
 // label is also the value saved; the database accepts exactly these three.
 // endTime lets today's windows that are already over be greyed out.
@@ -29,6 +28,10 @@ function minutesNow() {
   const now = new Date();
   return now.getHours() * 60 + now.getMinutes();
 }
+
+// When no day is set as open (Settings -> Operating Hours), there are no open
+// days to name, and the database refuses every date.
+const NO_OPEN_DAY_MESSAGE = "Online booking is closed right now. Please call the clinic.";
 
 // Form fields in the order they appear, so a failed submit can jump to the
 // first one with a problem (on a phone it may be far above the button).
@@ -69,6 +72,7 @@ function preferredDateProblem(date, weekHours) {
   const todayString = getLocalDateString(new Date());
   if (date < todayString) return "Choose today or a later date.";
   if (!weekHours) return null;
+  if (!hasAnyOpenDay(weekHours)) return NO_OPEN_DAY_MESSAGE;
   const hours = hoursForDate(weekHours, date);
   if (!hours.isOpen) {
     return `The clinic is closed on ${hours.dayName}s. We're open ${describeOpenDays(weekHours)}.`;
@@ -77,6 +81,13 @@ function preferredDateProblem(date, weekHours) {
     return "The clinic has closed for today. Choose another date.";
   }
   return null;
+}
+
+// The line under the preferred date.
+function openDaysHint(weekHours) {
+  if (!weekHours) return "Loading the clinic's open days...";
+  if (!hasAnyOpenDay(weekHours)) return NO_OPEN_DAY_MESSAGE;
+  return `Open ${describeOpenDays(weekHours)}.`;
 }
 
 export default function AppointmentForm() {
@@ -294,9 +305,14 @@ export default function AppointmentForm() {
               className={inputClass(!!errors.preferredDate) + " pl-9"}
             />
           </div>
-          <p id="booking-preferred-date-hint" className="mt-1.5 text-sm text-[#4B5563]">
-            {weekHours ? `Open ${describeOpenDays(weekHours)}.` : "Loading the clinic's open days..."}
-          </p>
+          {/* Hidden only when the field's error is the same "booking is
+              closed" sentence, so it isn't shown twice. Other date errors
+              keep it, because the open days help pick another date. */}
+          {errors.preferredDate !== NO_OPEN_DAY_MESSAGE && (
+            <p id="booking-preferred-date-hint" className="mt-1.5 text-sm text-[#4B5563]">
+              {openDaysHint(weekHours)}
+            </p>
+          )}
         </Field>
         <Field label="Preferred time" htmlFor="booking-preferred-time">
           <div className="relative">
