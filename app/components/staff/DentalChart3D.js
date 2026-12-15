@@ -6,14 +6,19 @@ import { ArrowLeft, CircleHelp, Maximize2, Minimize2, RotateCcw } from "lucide-r
 import { canMarkTooth, describeFinding, findClassOption, isBabyTooth, markableTeethText } from "@/lib/cavityClasses";
 import { placeOnTooth } from "@/lib/toothFindings";
 import {
+  deleteChartTreatmentRecord,
   fetchChartDates,
   fetchChartForDate,
-  fetchChartTreatmentLinks,
   saveChartNote,
   saveToothFindings,
 } from "@/lib/dentalCharts";
-import { recordsRemovedBySave, treatmentSyncNotice } from "@/lib/chartTreatmentSync";
-import { procedureForCondition } from "@/lib/procedures";
+import {
+  deleteOutcomeNotice,
+  deleteQuestion,
+  recordsToConfirmDeleting,
+  treatmentSyncNotice,
+} from "@/lib/chartTreatmentSync";
+import { formatPeso } from "@/lib/treatmentRecords";
 import { getClinicDateString } from "@/lib/appointmentTimes";
 import { useCurrentStaff } from "@/lib/currentStaff";
 import { fetchPatientBirthInfo } from "@/lib/patients";
@@ -128,13 +133,18 @@ export default function DentalChart3D({ patientId }) {
   // mark (class 2 on a front tooth, already marked). tone "info": it changed
   // what the tooth has (merged or replaced).
   const [notice, setNotice] = useState(null);
-  // The treatment records made from this date's marks ({ date, links }, see
-  // fetchChartTreatmentLinks), so a change that would delete one asks
-  // first. Loaded again after every run of saves.
-  const [treatmentLinks, setTreatmentLinks] = useState({ date: null, links: [] });
-  // A tooth change waiting for "Remove" in the pop-up: { toothNumber,
-  // records, visit, apply }, or null.
-  const [pendingRemoval, setPendingRemoval] = useState(null);
+  // Treatment records the 3D chart made whose last tooth a save just
+  // unmarked: the database kept them, and the pop-up asks whether to
+  // delete them. { records, isDeleting }, or null.
+  const [pendingDeletes, setPendingDeletes] = useState(null);
+  // "Done today" (true) or "Already there" (false): whether marks added now
+  // are work done on this date, which get a treatment record. Kept with the
+  // patient and date it was chosen for, so another patient or date starts
+  // at "Done today" again.
+  const [workMode, setWorkMode] = useState({ patientId: null, date: null, doneToday: true });
+  const workDoneToday =
+    workMode.patientId === patientId && workMode.date === chartDate ? workMode.doneToday : true;
+  const chooseWorkDoneToday = (doneToday) => setWorkMode({ patientId, date: chartDate, doneToday });
   // The workspace (switch, model, picker) is what goes full screen, so the
   // picker stays in reach there.
   const workspaceRef = useRef(null);
@@ -261,23 +271,6 @@ export default function DentalChart3D({ patientId }) {
     loadChart();
   }, [patientId, chartDate, loadAttempt]);
 
-  // The treatment records linked to the shown date's marks. A failed load
-  // (logged in lib/dentalCharts.js) leaves none, so no question is asked;
-  // the database still never deletes a record with a payment.
-  useEffect(() => {
-    let isCurrent = true;
-    fetchChartTreatmentLinks(patientId, chartDate)
-      .then((links) => {
-        if (isCurrent) setTreatmentLinks({ date: chartDate, links });
-      })
-      .catch(() => {
-        if (isCurrent) setTreatmentLinks({ date: chartDate, links: [] });
-      });
-    return () => {
-      isCurrent = false;
-    };
-  }, [patientId, chartDate, changesRefreshCount]);
-
   const reloadChart = () => {
     setFindings([]);
     setLoadState("loading");
@@ -344,9 +337,10 @@ export default function DentalChart3D({ patientId }) {
     if (!isSendingRef.current) sendQueuedSaves();
   };
 
-  // The screen already shows the tooth's new findings; this sends them.
+  // The screen already shows the tooth's new findings; this sends them,
+  // with the "Done today" / "Already there" choice of the moment.
   const queueToothSave = (toothNumber, toothFindings) => {
-    addToQueue({ kind: "tooth", toothNumber, toothFindings });
+    addToQueue({ kind: "tooth", toothNumber, toothFindings, workDoneToday });
   };
 
   // Sends one queued save and resolves to the date's whole chart (its
@@ -358,7 +352,9 @@ export default function DentalChart3D({ patientId }) {
       const chart = await saveChartNote(patientId, save.date, save.note, save.isBabyTeeth, save.correctionReason);
       return { findings: chart.findings, treatmentSync: null };
     }
-    return saveToothFindings(patientId, save.date, save.toothNumber, save.toothFindings, save.correctionReason);
+    return saveToothFindings(patientId, save.date, save.toothNumber, save.toothFindings, save.correctionReason, {
+      workDoneToday: save.workDoneToday,
+    });
   };
 
   // Sends the queued saves one at a time, in click order, so an older save
@@ -435,9 +431,18 @@ export default function DentalChart3D({ patientId }) {
     // may have landed; an extra load costs little.
     setChangesRefreshCount((count) => count + 1);
     // What the saves did to treatment records ("Added to treatment
-    // records..."), shown in place of the last click's note.
-    const syncNotice = treatmentSyncNotice(treatmentSyncs);
+    // records..."): one notice for the run, in place of the last one.
+    const syncNotice = treatmentSyncNotice(treatmentSyncs, getClinicDateString(), formatChartDate);
     if (syncNotice) setNotice(syncNotice);
+    // Records left with no tooth marked: ask whether to delete them.
+    const toConfirm = recordsToConfirmDeleting(treatmentSyncs);
+    if (toConfirm.length > 0) {
+      setPendingDeletes((previous) => {
+        const asked = previous?.records ?? [];
+        const added = toConfirm.filter((record) => !asked.some((each) => each.recordId === record.recordId));
+        return { records: [...asked, ...added], isDeleting: false };
+      });
+    }
     // After a failure the failure message speaks instead; "Saved" would
     // suggest everything was kept.
     setSaveState(hadFailure ? "idle" : "saved");
@@ -483,12 +488,8 @@ export default function DentalChart3D({ patientId }) {
       );
       return { id: kept ? kept.id : crypto.randomUUID(), toothNumber, ...finding };
     });
-    const apply = () => {
-      setFindings((previous) => replaceToothFindings(previous, toothNumber, withIds));
-      queueToothSave(toothNumber, nextToothFindings);
-    };
-    if (askBeforeRemovingRecords(toothNumber, toothFindings, nextToothFindings, apply)) return null;
-    apply();
+    setFindings((previous) => replaceToothFindings(previous, toothNumber, withIds));
+    queueToothSave(toothNumber, nextToothFindings);
     return change === "combined"
       ? { tone: "info", text: `Tooth ${toothNumber} now has ${describeFindings(nextToothFindings)}.` }
       : null;
@@ -514,35 +515,33 @@ export default function DentalChart3D({ patientId }) {
     const nextToothFindings = findings.filter(
       (finding) => finding.toothNumber === removed.toothNumber && finding.id !== findingId
     );
-    const apply = () => {
-      setFindings((previous) => previous.filter((finding) => finding.id !== findingId));
-      queueToothSave(removed.toothNumber, nextToothFindings);
-    };
-    const toothFindings = findings.filter((finding) => finding.toothNumber === removed.toothNumber);
-    if (askBeforeRemovingRecords(removed.toothNumber, toothFindings, nextToothFindings, apply)) return;
-    apply();
+    setFindings((previous) => previous.filter((finding) => finding.id !== findingId));
+    queueToothSave(removed.toothNumber, nextToothFindings);
   };
 
-  // A change that takes away a filling or extraction whose treatment record
-  // has no payment deletes that record (the database does it, in the same
-  // save), so the pop-up asks first; apply runs on "Remove". Returns true
-  // when it asked. Links still loading for a new date count as none.
-  const askBeforeRemovingRecords = (toothNumber, oldToothFindings, newToothFindings, apply) => {
-    const links = treatmentLinks.date === chartDate ? treatmentLinks.links : [];
-    const records = recordsRemovedBySave(toothNumber, oldToothFindings, newToothFindings, links);
-    if (records.length === 0) return false;
-    setPendingRemoval({ toothNumber, records, visit: dateVisitRef.current, apply });
-    return true;
+  // The pop-up's "Delete": each record is deleted by the database only if
+  // no tooth on it is marked and nothing is paid (checked again there).
+  const confirmDeletes = async () => {
+    const { records } = pendingDeletes;
+    setPendingDeletes({ records, isDeleting: true });
+    const results = [];
+    for (const record of records) {
+      try {
+        results.push({ record, ...(await deleteChartTreatmentRecord(record.recordId)) });
+      } catch {
+        // lib/dentalCharts.js has logged it.
+        results.push({ record, deleted: false, reason: "error" });
+      }
+    }
+    setPendingDeletes(null);
+    setNotice(deleteOutcomeNotice(records, results, getClinicDateString(), formatChartDate));
   };
 
-  // "Remove" in the pop-up: the change is made only if the same date is
-  // still shown and can still be changed.
-  const confirmPendingRemoval = () => {
-    const pending = pendingRemoval;
-    setPendingRemoval(null);
-    if (!pending || pending.visit !== dateVisitRef.current) return;
-    if (!isStillEditable()) return;
-    pending.apply();
+  // "Keep record": nothing is deleted; the notice says where to delete it.
+  const keepRecords = () => {
+    const { records } = pendingDeletes;
+    setPendingDeletes(null);
+    setNotice(deleteOutcomeNotice(records, null, getClinicDateString(), formatChartDate));
   };
 
   // Save note: the note goes through the same queue as the marks, so it
@@ -627,7 +626,8 @@ export default function DentalChart3D({ patientId }) {
           </div>
           {/* Part of the picker, so pressing it keeps the chosen drawing,
               as it did inside the strip. */}
-          <div data-keeps-selection>
+          <div data-keeps-selection className="flex flex-wrap items-center gap-3">
+            {canEdit && <WorkModeSwitch doneToday={workDoneToday} onChange={chooseWorkDoneToday} />}
             <ClassPickerHelp />
           </div>
         </div>
@@ -692,6 +692,16 @@ export default function DentalChart3D({ patientId }) {
                   </>
                 )}
               </div>
+              {/* Over the model, so it is seen even when the message in the
+                  side column is out of view; that message is the alert. */}
+              {saveFailures.length > 0 && (
+                <p
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-md bg-red-600 px-3 py-1 text-sm font-semibold text-white shadow"
+                >
+                  Not saved
+                </p>
+              )}
               <ModelControls
                 arch={arch}
                 onArchChange={setArch}
@@ -738,7 +748,7 @@ export default function DentalChart3D({ patientId }) {
                       canEdit={canEdit}
                     />
                   )}
-                  <SaveStatus saveState={saveState} />
+                  <SaveStatus saveState={saveState} hasFailures={saveFailures.length > 0} />
                 </div>
                 {saveFailures.length > 0 && (
                   <SaveFailureMessage failures={saveFailures} onDismiss={() => setSaveFailures([])} />
@@ -792,15 +802,16 @@ export default function DentalChart3D({ patientId }) {
           </div>
         </div>
       </div>
-      {pendingRemoval && (
+      {pendingDeletes && (
         <ConfirmModal
-          title="Remove treatment record?"
-          message={`Tooth ${pendingRemoval.toothNumber} has an unpaid treatment record for ${pendingRemoval.records
-            .map((record) => procedureForCondition(record.conditionId))
-            .join(" and ")}. Removing this mark also removes that record.`}
-          confirmLabel="Remove"
-          onConfirm={confirmPendingRemoval}
-          onClose={() => setPendingRemoval(null)}
+          title={pendingDeletes.records.length === 1 ? "Delete treatment record?" : "Delete treatment records?"}
+          message={deleteQuestion(pendingDeletes.records, getClinicDateString(), formatChartDate, formatPeso)}
+          confirmLabel="Delete"
+          cancelLabel="Keep record"
+          loading={pendingDeletes.isDeleting}
+          loadingLabel="Deleting…"
+          onConfirm={confirmDeletes}
+          onClose={keepRecords}
         />
       )}
     </div>
@@ -943,6 +954,43 @@ function GestureHelp() {
   );
 }
 
+// "Done today" / "Already there": whether new marks are work done on the
+// shown date (they get a treatment record) or work the patient already had
+// (chart only). Two radio buttons, so the choice on is always shown and
+// read out.
+const WORK_MODES = [
+  { doneToday: true, label: "Done today" },
+  { doneToday: false, label: "Already there" },
+];
+
+function WorkModeSwitch({ doneToday, onChange }) {
+  return (
+    <fieldset className="flex items-center gap-2">
+      <legend className="sr-only">New marks are</legend>
+      <span aria-hidden="true" className="text-sm text-gray-600">
+        New marks:
+      </span>
+      <div className="inline-flex rounded-lg border border-gray-300 p-0.5">
+        {WORK_MODES.map((mode) => (
+          <label
+            key={mode.label}
+            className="cursor-pointer rounded-md px-3 py-1 text-sm font-medium text-gray-700 pointer-coarse:min-h-11 has-checked:bg-[#00685F] has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[#00685F]"
+          >
+            <input
+              type="radio"
+              name="work-mode"
+              className="sr-only"
+              checked={doneToday === mode.doneToday}
+              onChange={() => onChange(mode.doneToday)}
+            />
+            {mode.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 // Amber when a click didn't add a mark; mint when it changed what the tooth
 // has. role="status" so screen readers read it out.
 const NOTICE_TONES = {
@@ -982,7 +1030,10 @@ function ChartSourceNote({ chartDate, savedDate, otherTeethMarksHidden, dentitio
 
 // "Saving…" or "Saved". Always in the page (empty when idle) and
 // role="status", so screen readers hear each change.
-function SaveStatus({ saveState }) {
+function SaveStatus({ saveState, hasFailures }) {
+  if (saveState !== "saving" && hasFailures) {
+    return <p role="status" className="ml-auto shrink-0 font-semibold text-red-700">Not saved</p>;
+  }
   return (
     <p role="status" className="ml-auto shrink-0 text-gray-600">
       {saveState === "saving" && "Saving…"}
@@ -1000,6 +1051,7 @@ function SaveStatus({ saveState }) {
 function SaveFailureMessage({ failures, onDismiss }) {
   return (
     <div role="alert" className="flex flex-col items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+      <p className="font-semibold">Not saved</p>
       {failures.map((failure, index) =>
         failure.kind === "note" ? (
           <p key={index}>
