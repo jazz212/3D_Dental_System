@@ -4,22 +4,15 @@
 // address or message. The route looks those up itself as the signed-in
 // staff member, so it can't be used to send arbitrary email to anyone.
 //
-// Sends through SMTP with nodemailer (Gmail by default). Set these in
-// .env.local and in the Vercel project settings:
-//   SMTP_USER  the sending address, e.g. toothpeak.clinic@gmail.com
-//   SMTP_PASS  a Gmail App Password (not the normal account password)
-//   SMTP_HOST  optional, defaults to smtp.gmail.com
-//   SMTP_PORT  optional, defaults to 465
-import { createClient } from "@supabase/supabase-js";
-import nodemailer from "nodemailer";
+// Sends through SMTP with nodemailer (lib/mailer.js lists the env vars).
+// The email itself is built in lib/patientEmails.js.
 import { describeError } from "@/lib/errorLogging";
+import { buildConfirmationEmail } from "@/lib/patientEmails";
+import { createMailTransport, describeSendError, isMailConfigured, sendPatientEmail } from "@/lib/mailer";
+import { jsonResponse, readJson, staffClientFor } from "@/lib/staffRoute";
 
 // nodemailer needs Node's networking, not the Edge runtime.
 export const runtime = "nodejs";
-
-function jsonResponse(body, status) {
-  return Response.json(body, { status });
-}
 
 // Sets the "sent" flag back to null after a send that didn't go out, so staff
 // can try again. Without this the request would look emailed forever.
@@ -36,104 +29,17 @@ async function releaseEmailClaim(supabase, requestId) {
   }
 }
 
-// Patient names come from the public booking form, so they must not be able
-// to inject HTML into the email.
-function escapeHtml(text) {
-  return String(text)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-// "2026-09-22" -> "Tuesday, September 22, 2026". Read and printed as UTC so
-// the server's timezone can't shift it to the day before.
-function formatDate(dateText) {
-  return new Date(`${dateText}T00:00:00Z`).toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-// "13:30:00" -> "1:30 PM"
-function formatTime(timeText) {
-  const [hours, minutes] = timeText.split(":").map(Number);
-  const period = hours >= 12 ? "PM" : "AM";
-  const hours12 = hours % 12 === 0 ? 12 : hours % 12;
-  return `${hours12}:${String(minutes).padStart(2, "0")} ${period}`;
-}
-
-function buildEmail(patientName, booking) {
-  const date = formatDate(booking.appointment_date);
-  const time = `${formatTime(booking.start_time)} - ${formatTime(booking.end_time)}`;
-
-  const text = [
-    `Hi ${patientName},`,
-    "",
-    "Your appointment at ToothPeak Dental Clinic is confirmed.",
-    "",
-    `Date: ${date}`,
-    `Time: ${time}`,
-    `Service: ${booking.service}`,
-    "",
-    "See you then!",
-  ].join("\n");
-
-  const html = `
-    <p>Hi ${escapeHtml(patientName)},</p>
-    <p>Your appointment at ToothPeak Dental Clinic is confirmed.</p>
-    <p>
-      <strong>Date:</strong> ${escapeHtml(date)}<br />
-      <strong>Time:</strong> ${escapeHtml(time)}<br />
-      <strong>Service:</strong> ${escapeHtml(booking.service)}
-    </p>
-    <p>See you then!</p>
-  `;
-
-  return { text, html };
-}
-
 export async function POST(req) {
   try {
-    const smtpUser = process.env.SMTP_USER;
-    const smtpPass = process.env.SMTP_PASS;
-    if (!smtpUser || !smtpPass) {
+    if (!isMailConfigured()) {
       console.error("SMTP_USER or SMTP_PASS is not set. Add them to .env.local and the Vercel project settings.");
       return jsonResponse({ error: "Email is not configured." }, 500);
     }
 
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return jsonResponse({ error: "Sign in first." }, 401);
-    }
+    const { supabase, response } = await staffClientFor(req);
+    if (response) return response;
 
-    // Acts as the signed-in staff member, so the tables' RLS policies decide
-    // what this route can read.
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      {
-        global: { headers: { Authorization: authHeader } },
-        auth: { persistSession: false, autoRefreshToken: false },
-      },
-    );
-
-    const token = authHeader.replace("Bearer ", "");
-    const { data: userData, error: userError } = await supabase.auth.getUser(token);
-    if (userError || !userData.user) {
-      return jsonResponse({ error: "Sign in first." }, 401);
-    }
-
-    let body;
-    try {
-      body = await req.json();
-    } catch {
-      return jsonResponse({ error: "Send JSON: { requestId, bookingId }." }, 400);
-    }
+    const body = await readJson(req);
     const { requestId, bookingId } = body ?? {};
     if (!requestId || !bookingId) {
       return jsonResponse({ error: "Send JSON: { requestId, bookingId }." }, 400);
@@ -169,7 +75,7 @@ export async function POST(req) {
       return jsonResponse({ error: "Booking not found." }, 404);
     }
 
-    const { text, html } = buildEmail(request.requester_full_name, booking);
+    const email = buildConfirmationEmail(request.requester_full_name, booking);
 
     // Claim the email before sending. The "is null" filter makes this a
     // one-winner update, so two calls at once can't both send.
@@ -187,31 +93,15 @@ export async function POST(req) {
       return jsonResponse({ error: "The confirmation email was already sent." }, 409);
     }
 
-    const port = Number(process.env.SMTP_PORT || 465);
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "smtp.gmail.com",
-      port,
-      secure: port === 465,
-      auth: { user: smtpUser, pass: smtpPass },
-    });
-
     // The claim is already taken, so a failed send must release it;
     // otherwise the request would stay marked as emailed and nothing could
     // resend it.
     let info;
     try {
-      info = await transporter.sendMail({
-        from: `"ToothPeak Dental Clinic" <${smtpUser}>`,
-        to: request.requester_email,
-        subject: "Your ToothPeak appointment is confirmed",
-        text,
-        html,
-      });
+      info = await sendPatientEmail(createMailTransport(), request.requester_email, email);
     } catch (sendError) {
-      // Only the error codes are logged: an SMTP error's message can repeat
-      // the recipient's address.
       console.error(
-        `SMTP send failed for request ${requestId} (code: ${sendError?.code ?? "unknown"}, SMTP status: ${sendError?.responseCode ?? "none"}). Check SMTP_USER/SMTP_PASS (Gmail needs an App Password).`,
+        `SMTP send failed for request ${requestId} (${describeSendError(sendError)}). Check SMTP_USER/SMTP_PASS (Gmail needs an App Password).`,
       );
       await releaseEmailClaim(supabase, requestId);
       return jsonResponse({ error: "Email provider rejected the message." }, 502);

@@ -11,6 +11,7 @@ import {
   Ellipsis,
   Footprints,
   UserPlus,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import CalendarView from "./CalendarView";
@@ -20,6 +21,7 @@ import {
   fetchAppointmentsPage,
   fetchUpcomingVisits,
   deleteAppointment,
+  cancelAppointment,
   changeAppointmentStatus,
   databaseRuleMessage,
   STATUS_ACTION_FROM,
@@ -39,6 +41,7 @@ import AddWalkInPopup from "./AddWalkInPopup";
 import PendingRequests from "./PendingRequests";
 import ScheduleRequestPopup from "./ScheduleRequestPopup";
 import DeleteTreatmentPopup from "./DeleteTreatmentPopup";
+import ConfirmModal, { ReasonField } from "./ConfirmModal";
 import AppointmentDetailsPopup from "./AppointmentDetailsPopup";
 import EditAppointmentPopup from "./EditAppointmentPopup";
 import TreatmentRecordPopup from "./TreatmentRecordPopup";
@@ -127,13 +130,26 @@ export default function Dashboard() {
   const [pendingLoading, setPendingLoading] = useState(true);
   const [pendingError, setPendingError] = useState(null);
   const [requestToSchedule, setRequestToSchedule] = useState(null);
-  // Separate from pendingError: a failed decline shouldn't hide the list.
-  const [declineError, setDeclineError] = useState(null);
   const [decliningId, setDecliningId] = useState(null);
   // Separate from error: the table reload clears that one, which would hide
   // an "already changed" message straight away.
   const [statusActionError, setStatusActionError] = useState(null);
   const [statusChangingId, setStatusChangingId] = useState(null);
+  // The appointment whose "Cancel appointment?" pop-up is open, and that
+  // pop-up's own progress and error.
+  const [appointmentToCancel, setAppointmentToCancel] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  // The pending request whose "Decline request?" pop-up is open, its reason
+  // and its error.
+  const [requestToDecline, setRequestToDecline] = useState(null);
+  const [declineReason, setDeclineReason] = useState("");
+  const [declineModalError, setDeclineModalError] = useState(null);
+  // What happened to the patient's email after a cancel or decline
+  // ({ tone, text } from emailNotice), shown until the next one.
+  const [cancelNotice, setCancelNotice] = useState(null);
+  const [declineNotice, setDeclineNotice] = useState(null);
   // The visit just marked completed, while the treatment record form for it
   // is open. Marking a visit done and writing down what was done are one
   // step for the dentist, so the form opens by itself.
@@ -141,14 +157,11 @@ export default function Dashboard() {
   // Shown instead of the form when the treatment can't be recorded here
   // (the patient is archived, or the check failed).
   const [completedNotice, setCompletedNotice] = useState(null);
-  // Cancelled and no-show bookings still show in upcomingVisits, but those
-  // patients aren't coming.
+  // upcomingVisits holds only visits still going to happen (requested or
+  // confirmed; see fetchUpcomingVisits), so today's are the ones expected.
   const todayString = getLocalDateString(new Date());
   const todaysExpectedVisits = upcomingVisits.filter(
-    (visit) =>
-      visit.appointment_date === todayString &&
-      visit.status !== "cancelled" &&
-      visit.status !== "no_show",
+    (visit) => visit.appointment_date === todayString,
   ).length;
   // Bumping this number re-runs both fetch effects below.
   const [refreshKey, setRefreshKey] = useState(0);
@@ -260,24 +273,41 @@ export default function Dashboard() {
     }
   };
 
-  const handleDeclineRequest = async (request) => {
-    if (!confirm(`Decline this request from ${request.requester_full_name}?`)) return;
+  // Decline asks first, in a pop-up with an optional reason for the email.
+  const handleDeclineRequest = (request) => {
+    setRequestToDecline(request);
+    setDeclineReason("");
+    setDeclineModalError(null);
+  };
 
-    setDecliningId(request.id);
-    setDeclineError(null);
+  // The decline and its email are one server call. A failure keeps the
+  // pop-up open with its message, so it can be tried again; while it runs
+  // the pop-up can't be closed.
+  const handleConfirmDecline = async () => {
+    if (!requestToDecline) return;
+    setDecliningId(requestToDecline.id);
+    setDeclineModalError(null);
+    setDeclineNotice(null);
     try {
-      await declineAppointmentRequest(request.id);
+      const email = await declineAppointmentRequest(requestToDecline.id, declineReason);
       refreshAppointments();
+      setDeclineNotice(emailNotice("Declined", email));
+      setRequestToDecline(null);
     } catch (err) {
       if (err?.code === ALREADY_HANDLED_CODE) {
-        setDeclineError(translateRequestError(err));
+        setDeclineModalError(translateRequestError(err));
         refreshAppointments();
       } else {
-        setDeclineError("Request wasn't declined. Check your connection and try again.");
+        setDeclineModalError("Request wasn't declined. Check your connection and try again.");
       }
     } finally {
       setDecliningId(null);
     }
+  };
+
+  const handleCloseDecline = () => {
+    if (decliningId) return;
+    setRequestToDecline(null);
   };
 
   // After Mark Completed: open the treatment form for that visit. A visit
@@ -308,39 +338,77 @@ export default function Dashboard() {
     }
   };
 
-  const handleChangeStatus = async (appointment, newStatus) => {
-    if (
-      newStatus === "cancelled" &&
-      !confirm(`Cancel ${appointment.patient_name}'s appointment on ${appointment.appointment_date}?`)
-    ) {
-      return;
-    }
-
+  // Saves a status change and refreshes the list. save does the saving
+  // (changeAppointmentStatus unless given) and its result is passed back.
+  // Resolves to { problem: null, result } when it worked, or to
+  // { problem: the message to show } when it didn't; it never throws.
+  const applyStatusChange = async (
+    appointment,
+    newStatus,
+    save = () => changeAppointmentStatus(appointment.id, newStatus),
+  ) => {
     setStatusChangingId(appointment.id);
-    setStatusActionError(null);
     setCompletedNotice(null);
     try {
-      await changeAppointmentStatus(appointment.id, newStatus);
+      const result = await save();
       refreshAppointments();
       if (newStatus === "completed") {
         await openTreatmentFormForCompletedVisit(appointment);
       }
+      return { problem: null, result };
     } catch (err) {
       if (err?.code === STATUS_ALREADY_CHANGED_CODE) {
-        setStatusActionError(
-          "Someone already changed this appointment's status. The list has been refreshed.",
-        );
         refreshAppointments();
-      } else {
-        // A database rule (for example No Show before the start time) says
-        // why; anything else is a connection problem.
-        setStatusActionError(
-          databaseRuleMessage(err) || "Status wasn't changed. Check your connection and try again.",
-        );
+        return { problem: "Someone already changed this appointment's status. The list has been refreshed." };
       }
+      // A database rule (for example No Show before the start time) says
+      // why; anything else is a connection problem.
+      return { problem: databaseRuleMessage(err) || "Status wasn't changed. Check your connection and try again." };
     } finally {
       setStatusChangingId(null);
     }
+  };
+
+  // Mark Completed and Mark No Show: saved straight away, errors above the table.
+  const handleChangeStatus = async (appointment, newStatus) => {
+    setStatusActionError(null);
+    const { problem } = await applyStatusChange(appointment, newStatus);
+    setStatusActionError(problem);
+  };
+
+  // Cancel appointment asks first, in a pop-up (ConfirmModal below).
+  const handleCancelAppointment = (appointment) => {
+    setAppointmentToCancel(appointment);
+    setCancelError(null);
+    setCancelReason("");
+  };
+
+  // The cancel and the patient's email are one server call
+  // (cancelAppointment). A failed cancel keeps the pop-up open with its
+  // message, so it can be tried again; while it runs the pop-up can't be
+  // closed. A failed email only shows a notice: the cancel stays.
+  const handleConfirmCancel = async () => {
+    if (!appointmentToCancel) return;
+    setCancelling(true);
+    setCancelError(null);
+    setStatusActionError(null);
+    setCancelNotice(null);
+    const { problem, result: email } = await applyStatusChange(appointmentToCancel, "cancelled", () =>
+      cancelAppointment(appointmentToCancel.id, cancelReason),
+    );
+    setCancelling(false);
+    if (problem) {
+      setCancelError(problem);
+    } else {
+      setCancelNotice(emailNotice("Cancelled", email));
+      setAppointmentToCancel(null);
+    }
+  };
+
+  const handleCloseCancel = () => {
+    if (cancelling) return;
+    setAppointmentToCancel(null);
+    setCancelError(null);
   };
 
   const handleCancelDelete = () => {
@@ -561,11 +629,11 @@ export default function Dashboard() {
         </div>
 
         <div id="pending-requests" className="min-w-0 lg:col-start-1 lg:row-start-3">
+          <EmailNotice notice={declineNotice} className="mb-3" />
           <PendingRequests
             requests={pendingRequests}
             loading={pendingLoading}
             error={pendingError}
-            actionError={declineError}
             decliningId={decliningId}
             onSchedule={setRequestToSchedule}
             onDecline={handleDeclineRequest}
@@ -662,6 +730,7 @@ export default function Dashboard() {
             {completedNotice}
           </p>
         )}
+        <EmailNotice notice={cancelNotice} className="mx-4 mb-3" />
 
         {/* Phones: one card per appointment, so status and actions are on
             screen without scrolling sideways. From sm the table is used. */}
@@ -800,7 +869,7 @@ export default function Dashboard() {
             <MenuItem
               icon={<CalendarX className="w-4 h-4" />}
               label="Cancel appointment"
-              onClick={() => runMenuAction(() => handleChangeStatus(actionMenu.appointment, "cancelled"))}
+              onClick={() => runMenuAction(() => handleCancelAppointment(actionMenu.appointment))}
             />
           )}
           <div className="my-1 border-t border-gray-100" />
@@ -831,6 +900,75 @@ export default function Dashboard() {
           onDelete={handleConfirmDelete}
           appointment={appointmentToDelete}
         />
+      )}
+      {appointmentToCancel && (
+        <ConfirmModal
+          title="Cancel appointment"
+          message={
+            <>
+              Are you sure you want to cancel{" "}
+              <span className="font-semibold text-gray-900">{appointmentToCancel.patient_name}</span>&apos;s
+              appointment on{" "}
+              <span className="font-semibold text-gray-900">
+                {formatTableDate(appointmentToCancel.appointment_date, todayString)}
+              </span>{" "}
+              at{" "}
+              <span className="font-semibold text-gray-900 tabular-nums">
+                {formatTime(appointmentToCancel.start_time)} – {formatTime(appointmentToCancel.end_time)}
+              </span>
+              ?
+            </>
+          }
+          cancelLabel="Keep appointment"
+          confirmLabel="Cancel appointment"
+          loadingLabel="Cancelling..."
+          icon={X}
+          onConfirm={handleConfirmCancel}
+          onClose={handleCloseCancel}
+          loading={cancelling}
+          error={cancelError}
+          closeOnBackdropClick
+        >
+          <ReasonField
+            id="cancel-reason"
+            value={cancelReason}
+            onChange={setCancelReason}
+            disabled={cancelling}
+          />
+        </ConfirmModal>
+      )}
+      {requestToDecline && (
+        <ConfirmModal
+          title="Decline request"
+          message={
+            <>
+              Decline{" "}
+              <span className="font-semibold text-gray-900">{requestToDecline.requester_full_name}</span>
+              &apos;s request for{" "}
+              <span className="font-semibold text-gray-900">
+                {formatTableDate(requestToDecline.preferred_date, todayString)}
+                {requestToDecline.preferred_time_window ? `, ${requestToDecline.preferred_time_window}` : ""}
+              </span>
+              ?
+            </>
+          }
+          cancelLabel="Keep request"
+          confirmLabel="Decline request"
+          loadingLabel="Declining..."
+          icon={X}
+          onConfirm={handleConfirmDecline}
+          onClose={handleCloseDecline}
+          loading={decliningId === requestToDecline.id}
+          error={declineModalError}
+          closeOnBackdropClick
+        >
+          <ReasonField
+            id="decline-reason"
+            value={declineReason}
+            onChange={setDeclineReason}
+            disabled={decliningId === requestToDecline.id}
+          />
+        </ConfirmModal>
       )}
       {detailsOpen && (
         <AppointmentDetailsPopup
@@ -869,6 +1007,31 @@ function emptyTableMessage(timeframe, statusFilter) {
   const when = timeframe === "all" ? "" : `${timeframe} `;
   const status = statusFilter === "all" ? "" : `${STATUS_LABELS[statusFilter].toLowerCase()} `;
   return `No ${when}${status}appointments.`;
+}
+
+// The notice after a cancel or decline, from what happened to the patient's
+// email ("sent" | "failed" | "no_email" | "past_date", from the server).
+// null for a visit in the past: cleaning up old data sends nothing and says
+// nothing. tone "info" or "warning".
+function emailNotice(action, email) {
+  if (email === "past_date") return null;
+  if (email === "sent") return { tone: "info", text: `${action}. The patient was emailed.` };
+  if (email === "no_email") {
+    return { tone: "warning", text: `${action}. The patient has no email on file, so no email was sent.` };
+  }
+  return { tone: "warning", text: `${action}, but the email couldn't be sent. Please contact the patient directly.` };
+}
+
+// One notice line, in the tone emailNotice gave it.
+function EmailNotice({ notice, className = "" }) {
+  if (!notice) return null;
+  const toneClass =
+    notice.tone === "info" ? "text-[#004D45] bg-[#F0FDFA]" : "text-amber-800 bg-amber-50";
+  return (
+    <p role="status" className={`${className} text-sm p-3 rounded ${toneClass}`}>
+      {notice.text}
+    </p>
+  );
 }
 
 // "2026-09-22" -> "Tue, Sep 22"; the year is added only when it isn't this

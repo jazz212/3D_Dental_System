@@ -54,8 +54,18 @@ function formatDate(dateOrTimestamp) {
   });
 }
 
-export default function MedicalRecords({ patientId }) {
+// savedToExisting: arrived from Add Patient's "Go to existing record".
+export default function MedicalRecords({ patientId, savedToExisting = false }) {
   const [record, setRecord] = useState(null);
+  // Kept in state: the flag is taken out of the address below (so a refresh
+  // or a shared link doesn't repeat it), and the notice stays meanwhile.
+  const [showSavedNotice] = useState(savedToExisting);
+
+  useEffect(() => {
+    if (savedToExisting) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [savedToExisting]);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | not-found | error
   // Bumped by "Try again" to re-run the load effect.
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -95,6 +105,12 @@ export default function MedicalRecords({ patientId }) {
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Patient Records
       </Link>
+
+      {showSavedNotice && loadState === "ready" && (
+        <p role="status" className="mt-3 rounded-lg bg-[#F0FDFA] p-3 text-sm text-[#00685F]">
+          Details saved to this existing record.
+        </p>
+      )}
 
       {loadState === "loading" && (
         <p role="status" className="mt-6 text-gray-600">

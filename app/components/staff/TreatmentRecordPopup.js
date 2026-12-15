@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Dialog, { dialogBodyClass, dialogFooterClass } from "./Dialog";
+import DentistSelect from "./DentistSelect";
 import {
   fieldClass,
   labelClass,
@@ -181,14 +182,11 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
             <label htmlFor="treatment-dentist" className={labelClass}>
               Dentist
             </label>
-            <input
+            <DentistSelect
               id="treatment-dentist"
               name="dentist"
-              type="text"
-              placeholder="e.g. Dr. Santos"
               value={formData.dentist}
               onChange={handleChange}
-              className={fieldClass(false)}
             />
           </div>
 

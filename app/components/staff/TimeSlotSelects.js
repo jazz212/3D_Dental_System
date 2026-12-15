@@ -1,5 +1,5 @@
 "use client";
-import { fieldClass, labelClass } from "./staffStyles";
+import { emptySelectClass, fieldClass, labelClass, selectOptionClass } from "./staffStyles";
 import { closedDayMessage, slotOptionsForDate } from "@/lib/clinicHours";
 import { formatTime, isEndSlotTaken, isStartSlotTaken } from "@/lib/appointmentTimes";
 
@@ -51,18 +51,26 @@ export default function TimeSlotSelects({
             value={startTime}
             onChange={onChange}
             disabled={!canPickTime}
-            className={fieldClass(startError)}
+            className={`${fieldClass(startError)} ${startTime ? "" : emptySelectClass}`}
           >
-            <option value="">{date ? "Select start time" : "Pick a date first"}</option>
-            {startChoices.map((slot) => (
-              <option
-                key={slot.value}
-                value={slot.value}
-                disabled={slot.isPast || isStartSlotTaken(slot.value, bookedRanges)}
-              >
-                {slot.label}
-              </option>
-            ))}
+            {/* The hint shown in the closed box while no time is chosen;
+                disabled and hidden, so it isn't one of the choices. */}
+            <option value="" disabled hidden>
+              {date ? "Select start time" : "Pick a date first"}
+            </option>
+            {startChoices.map((slot) => {
+              const isUnavailable = slot.isPast || isStartSlotTaken(slot.value, bookedRanges);
+              return (
+                <option
+                  key={slot.value}
+                  value={slot.value}
+                  disabled={isUnavailable}
+                  className={isUnavailable ? undefined : selectOptionClass}
+                >
+                  {slot.label}
+                </option>
+              );
+            })}
           </select>
         </div>
         <div className="flex flex-col gap-1">
@@ -75,20 +83,24 @@ export default function TimeSlotSelects({
             value={endTime}
             onChange={onChange}
             disabled={!canPickEnd}
-            className={fieldClass(endError)}
+            className={`${fieldClass(endError)} ${endTime ? "" : emptySelectClass}`}
           >
-            <option value="">
+            <option value="" disabled hidden>
               {!date ? "Pick a date first" : startTime ? "Select end time" : "Pick a start time first"}
             </option>
-            {endChoices.map((slot) => (
-              <option
-                key={slot.value}
-                value={slot.value}
-                disabled={isEndSlotTaken(slot.value, startTime, bookedRanges)}
-              >
-                {slot.label}
-              </option>
-            ))}
+            {endChoices.map((slot) => {
+              const isUnavailable = isEndSlotTaken(slot.value, startTime, bookedRanges);
+              return (
+                <option
+                  key={slot.value}
+                  value={slot.value}
+                  disabled={isUnavailable}
+                  className={isUnavailable ? undefined : selectOptionClass}
+                >
+                  {slot.label}
+                </option>
+              );
+            })}
           </select>
         </div>
       </div>

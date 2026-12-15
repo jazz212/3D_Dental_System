@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Eraser, Printer } from "lucide-react";
+import DentistSelect from "./DentistSelect";
 import {
   fieldClass,
   labelClass,
@@ -574,15 +575,17 @@ export default function PatientConsent({ value, onChange, onSave, onDiscard, sav
           </div>
 
           <div className="grid grid-cols-1 gap-4 mt-6 border-t border-gray-200 pt-6 sm:grid-cols-2 lg:gap-6">
-            <Field
-              id="consent-examined-by"
-              label="Examined by"
-              type="text"
-              value={data.examinedBy}
-              placeholder="Dentist's full name"
-              maxLength={120}
-              onChange={(e) => setField("examinedBy", e.target.value)}
-            />
+            <div>
+              <label htmlFor="consent-examined-by" className={labelClass}>
+                Examined by
+              </label>
+              <DentistSelect
+                id="consent-examined-by"
+                value={data.examinedBy}
+                onChange={(e) => setField("examinedBy", e.target.value)}
+                className="mt-1"
+              />
+            </div>
             <Field
               id="consent-examined-date"
               label="Date"

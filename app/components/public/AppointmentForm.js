@@ -1,9 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowRight, Calendar, ChevronDown, Clock } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowRight, ChevronDown, Clock } from "lucide-react";
 import { focusRingClass, primaryButtonClass, sideHeadingClass } from "./publicStyles";
-import { submitAppointmentRequest } from "@/lib/appointmentRequests";
+import BookingCalendar from "./BookingCalendar";
+import { fetchBookedSlots, submitAppointmentRequest } from "@/lib/appointmentRequests";
+import {
+  TIME_WINDOWS,
+  groupBookedSlots,
+  isDateFullyBooked,
+  monthDateRange,
+  windowStatuses,
+} from "@/lib/availability";
 import { BOOKING_REASONS } from "@/lib/bookingReasons";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
@@ -15,14 +23,6 @@ import { useClinicHours } from "@/lib/useClinicHours";
 // Postgres's code for a RAISE EXCEPTION without its own code: the friendly
 // field checks inside submit_appointment_request.
 const DATABASE_CHECK_FAILED = "P0001";
-
-// label is also the value saved; the database accepts exactly these three.
-// endTime lets today's windows that are already over be greyed out.
-const TIME_WINDOWS = [
-  { label: "Morning (9:00 AM - 11:00 AM)", endTime: "11:00" },
-  { label: "Midday (11:00 AM - 2:00 PM)", endTime: "14:00" },
-  { label: "Afternoon (2:00 PM - 5:00 PM)", endTime: "17:00" },
-];
 
 function minutesNow() {
   const now = new Date();
@@ -66,8 +66,9 @@ const initialForm = {
 // with the visitor's own date, which is the clinic's (UTC+8) for patients.
 // The open days and closing time come from the clinic's saved hours
 // (weekHours); while they're still loading only the past-date check runs,
-// and the database checks the rest when the request is sent.
-function preferredDateProblem(date, weekHours) {
+// and the database checks the rest when the request is sent. bookedByDate
+// (lib/availability.js) is null until the month's bookings have loaded.
+function preferredDateProblem(date, weekHours, bookedByDate) {
   if (!date) return "Choose a preferred date.";
   const todayString = getLocalDateString(new Date());
   if (date < todayString) return "Choose today or a later date.";
@@ -80,7 +81,36 @@ function preferredDateProblem(date, weekHours) {
   if (date === todayString && minutesNow() >= timeToMinutes(hours.closeTime)) {
     return "The clinic has closed for today. Choose another date.";
   }
+  if (isDateFullyBooked(date, bookedByDate, new Date())) {
+    return "That date is fully booked. Choose another date.";
+  }
   return null;
+}
+
+// Why a day in the calendar is greyed out, or null when it can be chosen.
+// Short, because a screen reader says it after every such day.
+function calendarDayProblem(date, weekHours, bookedByDate) {
+  const todayString = getLocalDateString(new Date());
+  if (date < todayString) return { reason: "past date", shortLabel: null };
+  if (weekHours) {
+    const hours = hoursForDate(weekHours, date);
+    if (!hours.isOpen) return { reason: "clinic closed", shortLabel: null };
+    if (date === todayString && minutesNow() >= timeToMinutes(hours.closeTime)) {
+      return { reason: "clinic closed for today", shortLabel: null };
+    }
+  }
+  if (isDateFullyBooked(date, bookedByDate, new Date())) {
+    return { reason: "fully booked", shortLabel: "Full" };
+  }
+  return null;
+}
+
+// The calendar is drawn only in the browser: the server runs in UTC, so
+// between midnight and 8 AM here its "today" is yesterday and the greyed-out
+// days would differ from the page the visitor's browser draws.
+const subscribeToNothing = () => () => {};
+function useIsBrowser() {
+  return useSyncExternalStore(subscribeToNothing, () => true, () => false);
 }
 
 // The line under the preferred date.
@@ -96,6 +126,57 @@ export default function AppointmentForm() {
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle"); // idle | submitting | success | error
   const [errorMessage, setErrorMessage] = useState("");
+
+  // The calendar's month ("YYYY-MM"): this month until the visitor moves it.
+  const isBrowser = useIsBrowser();
+  const thisMonth = isBrowser ? getLocalDateString(new Date()).slice(0, 7) : null;
+  const [chosenMonth, setChosenMonth] = useState(null);
+  const shownMonth = chosenMonth ?? thisMonth;
+
+  // The shown month's bookings, fetched whole so full dates can be greyed
+  // out, and fetched again when the month changes or a request is refused
+  // (reloadCount). Loading while `availability` is for another month or count.
+  const [reloadCount, setReloadCount] = useState(0);
+  const [availability, setAvailability] = useState(null); // { key, failed, bookedByDate }
+  const availabilityKey = shownMonth && `${shownMonth}#${reloadCount}`;
+  const availabilityLoaded = availability !== null && availability.key === availabilityKey;
+  const availabilityFailed = availabilityLoaded && availability.failed;
+  const bookedByDate = availabilityLoaded && !availability.failed ? availability.bookedByDate : null;
+
+  useEffect(() => {
+    if (!shownMonth) return undefined;
+    let ignore = false;
+    const key = `${shownMonth}#${reloadCount}`;
+    const { from, to } = monthDateRange(shownMonth);
+
+    const loadBookedSlots = async () => {
+      try {
+        const rows = await fetchBookedSlots(from, to);
+        if (!ignore) setAvailability({ key, failed: false, bookedByDate: groupBookedSlots(rows) });
+      } catch {
+        // Already logged in lib. The form still works; the database checks
+        // the time when the request is sent.
+        if (!ignore) setAvailability({ key, failed: true, bookedByDate: null });
+      }
+    };
+
+    loadBookedSlots();
+    return () => {
+      ignore = true;
+    };
+  }, [shownMonth, reloadCount]);
+
+  // A window that is booked or already over on the chosen date can't stay
+  // chosen: the time field goes back to "Select a time window". Worked out
+  // here rather than stored, so it also applies when bookings load after
+  // the window was picked.
+  const statusOfWindow = form.preferredDate
+    ? windowStatuses(form.preferredDate, bookedByDate, new Date())
+    : null;
+  const preferredTime =
+    form.preferredTime && statusOfWindow && statusOfWindow[form.preferredTime] !== "open"
+      ? ""
+      : form.preferredTime;
 
   function update(key, value) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -127,7 +208,7 @@ export default function AppointmentForm() {
     else if (isFutureDate(form.dateOfBirth)) next.dateOfBirth = "Date of birth can't be in the future.";
     // Same 0-120 range the database accepts.
     else if (ageInYears(form.dateOfBirth) > 120) next.dateOfBirth = "Check the date of birth.";
-    const dateProblem = preferredDateProblem(form.preferredDate, weekHours);
+    const dateProblem = preferredDateProblem(form.preferredDate, weekHours, bookedByDate);
     if (dateProblem) next.preferredDate = dateProblem;
     if (form.reasons.length === 0) next.reasons = "Select at least one reason for visit.";
     if (!form.consent) next.consent = "Please agree so we can process your request.";
@@ -163,7 +244,9 @@ export default function AppointmentForm() {
     setStatus("submitting");
     setErrorMessage("");
     try {
-      await submitAppointmentRequest(form);
+      // preferredTime, not form.preferredTime: a window that has since been
+      // booked was already cleared on screen.
+      await submitAppointmentRequest({ ...form, preferredTime });
 
       setStatus("success");
       setForm(initialForm);
@@ -173,6 +256,9 @@ export default function AppointmentForm() {
       // error is technical text, so the generic message is shown instead.
       setErrorMessage(err?.code === DATABASE_CHECK_FAILED ? err.message : "");
       setStatus("error");
+      // The refusal may be "That time was just taken": load the month again
+      // so the newly booked window greys out.
+      setReloadCount((count) => count + 1);
     }
   }
 
@@ -281,30 +367,38 @@ export default function AppointmentForm() {
 
       <div className="mb-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
         <Field label="Preferred date" htmlFor="booking-preferred-date" required error={errors.preferredDate}>
-          <div className="relative">
-            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
-            <input
+          {/* Past, closed and fully booked days are greyed out and can't
+              be chosen. Drawn only in the browser (see useIsBrowser). */}
+          {shownMonth ? (
+            <BookingCalendar
               id="booking-preferred-date"
-              type="date"
-              // No past dates: a request is always for a visit still to come.
-              // Set when the picker opens, in the browser: the server runs in
-              // UTC, so between midnight and 8 AM here its "today" is yesterday.
-              onFocus={(e) => {
-                e.target.min = getLocalDateString(new Date());
-              }}
+              month={shownMonth}
+              minMonth={thisMonth}
+              onMonthChange={setChosenMonth}
               value={form.preferredDate}
-              onChange={(e) => {
-                update("preferredDate", e.target.value);
-                // Said right away: a phone's date picker can't grey out
-                // the days the clinic is closed.
-                const problem = e.target.value && preferredDateProblem(e.target.value, weekHours);
-                if (problem) setErrors((prev) => ({ ...prev, preferredDate: problem }));
+              onSelect={(date) => {
+                // A window that is taken on the new date goes back to the
+                // placeholder.
+                const newStatuses = windowStatuses(date, bookedByDate, new Date());
+                setForm((f) => ({
+                  ...f,
+                  preferredDate: date,
+                  preferredTime: f.preferredTime && newStatuses[f.preferredTime] !== "open" ? "" : f.preferredTime,
+                }));
+                // Days are only greyed out once the clinic's hours have
+                // loaded, so a closed day can still be picked before that.
+                const problem = preferredDateProblem(date, weekHours, bookedByDate);
+                setErrors((prev) => ({ ...prev, preferredDate: problem || undefined }));
               }}
-              aria-invalid={!!errors.preferredDate}
-              aria-describedby="booking-preferred-date-hint"
-              className={inputClass(!!errors.preferredDate) + " pl-9"}
+              dayProblem={(date) => calendarDayProblem(date, weekHours, bookedByDate)}
+              hasError={!!errors.preferredDate}
+              describedBy="booking-preferred-date-hint"
             />
-          </div>
+          ) : (
+            <div className="flex h-72 items-center justify-center rounded-lg border border-[#D1D5DB] text-sm text-[#4B5563]">
+              Loading the calendar...
+            </div>
+          )}
           {/* Hidden only when the field's error is the same "booking is
               closed" sentence, so it isn't shown twice. Other date errors
               keep it, because the open days help pick another date. */}
@@ -313,31 +407,48 @@ export default function AppointmentForm() {
               {openDaysHint(weekHours)}
             </p>
           )}
+          {/* Polite: announced when it changes, without interrupting. */}
+          <p aria-live="polite" className="mt-1 text-sm text-[#4B5563]">
+            {!shownMonth || availabilityLoaded
+              ? availabilityFailed
+                ? "We couldn't check which times are already booked. You can still send your request; we'll confirm the time with you."
+                : ""
+              : "Checking availability..."}
+          </p>
         </Field>
         <Field label="Preferred time" htmlFor="booking-preferred-time">
           <div className="relative">
             <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
             <select
               id="booking-preferred-time"
-              value={form.preferredTime}
+              value={preferredTime}
               onChange={(e) => update("preferredTime", e.target.value)}
-              className={inputClass(false) + " appearance-none pl-9 pr-9"}
+              className={inputClass(false, !preferredTime) + " appearance-none pl-9 pr-9"}
             >
-              <option value="">Select a time window</option>
-              {/* On today's date, a window that has already ended can't be
-                  asked for (the database refuses it too). */}
-              {TIME_WINDOWS.map((timeWindow) => (
-                <option
-                  key={timeWindow.label}
-                  value={timeWindow.label}
-                  disabled={
-                    form.preferredDate === getLocalDateString(new Date()) &&
-                    minutesNow() >= timeToMinutes(timeWindow.endTime)
-                  }
-                >
-                  {timeWindow.label}
-                </option>
-              ))}
+              {/* The closed box's hint while no window is chosen (also after
+                  the chosen one became unavailable and was reset); hidden,
+                  so it isn't one of the choices. */}
+              <option value="" disabled hidden>
+                Select a time window
+              </option>
+              {/* A window that is already booked on the chosen date, or (on
+                  today's date) has already ended, can't be asked for; the
+                  database refuses both too. Open windows are set back to
+                  normal text (the list inherits the box's grey hint colour);
+                  unavailable ones keep the grey. */}
+              {TIME_WINDOWS.map((timeWindow) => {
+                const windowStatus = statusOfWindow?.[timeWindow.label] ?? "open";
+                return (
+                  <option
+                    key={timeWindow.label}
+                    value={timeWindow.label}
+                    disabled={windowStatus !== "open"}
+                    className={windowStatus === "open" ? "text-[#111827]" : undefined}
+                  >
+                    {windowStatus === "booked" ? `${timeWindow.label} - Fully booked` : timeWindow.label}
+                  </option>
+                );
+              })}
             </select>
             {/* appearance-none removes the browser's arrow, so draw one to
                 show this is a dropdown, not a text box. */}
@@ -488,12 +599,14 @@ export default function AppointmentForm() {
       )}
       {status === "error" && (
         <p role="alert" className="mt-4 text-sm text-red-600">
-          Something went wrong sending your request.
+          {/* A refusal by the database's own checks (errorMessage, code
+              P0001: a taken time, the request limit) is expected, so it is
+              shown on its own; "Something went wrong" is for real failures. */}
           {errorMessage ? (
-            ` ${errorMessage}`
+            errorMessage
           ) : (
             <>
-              {" "}Please try again, or call the clinic at{" "}
+              Something went wrong sending your request. Please try again, or call the clinic at{" "}
               <a href={CLINIC_PHONE_LINK} className={`font-medium underline underline-offset-2 ${focusRingClass}`}>
                 {CLINIC_PHONE}
               </a>
@@ -536,10 +649,15 @@ function Field({ label, htmlFor, required, error, children }) {
 
 // red-600 rather than a lighter red so an error border still stands out
 // (3:1 contrast) against the white page.
-function inputClass(hasError) {
+// showsHint: a dropdown with nothing chosen, whose closed box shows its
+// placeholder; the text is the same grey as a text box's placeholder. The
+// colour is chosen here, not added on top: two text- classes would clash.
+function inputClass(hasError, showsHint = false) {
   return `w-full rounded-lg border ${
     hasError ? "border-red-600" : "border-[#D1D5DB]"
-  } bg-white px-3.5 py-2.5 text-base text-[#111827] placeholder-[#6B7280] outline-none focus:border-[#00685F] focus:ring-1 focus:ring-[#00685F]`;
+  } bg-white px-3.5 py-2.5 text-base ${
+    showsHint ? "text-[#6B7280]" : "text-[#111827]"
+  } placeholder-[#6B7280] outline-none focus:border-[#00685F] focus:ring-1 focus:ring-[#00685F]`;
 }
 
 // The read-only Age field, written out in full instead of appended onto

@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { fieldClass, labelClass } from "./staffStyles";
+import { emptySelectClass, fieldClass, labelClass, selectOptionClass } from "./staffStyles";
 
 // "2026-11-20" -> "Nov 20, 2026". "T00:00" makes the browser read the date
 // as local time; a bare "YYYY-MM-DD" is read as UTC.
@@ -46,13 +46,16 @@ export default function ChartDatePicker({ date, chartDates, minDate, maxDate, on
         value={savedChoice}
         onChange={(event) => onChange(event.target.value)}
         disabled={chartDates.length === 0}
-        className={`${fieldClass()} min-w-0 cursor-pointer disabled:cursor-not-allowed`}
+        className={`${fieldClass()} min-w-0 cursor-pointer disabled:cursor-not-allowed ${
+          savedChoice ? "" : emptySelectClass
+        }`}
       >
-        <option value="" disabled>
+        {/* Hidden too, so the open list holds only saved dates. */}
+        <option value="" disabled hidden>
           {chartDates.length === 0 ? "None yet" : "Choose a date"}
         </option>
         {chartDates.map((chartDate) => (
-          <option key={chartDate} value={chartDate}>
+          <option key={chartDate} value={chartDate} className={selectOptionClass}>
             {formatChartDate(chartDate)}
           </option>
         ))}

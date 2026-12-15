@@ -12,6 +12,14 @@ export function fieldClass(hasError = false) {
 
 export const labelClass = "text-sm font-medium";
 
+// A dropdown whose placeholder ("Select start time") is a disabled, hidden
+// option: the closed box shows it in grey while nothing is chosen, like a
+// text box's placeholder (placeholder-gray-400). The open list inherits the
+// select's colour, so choosable options are set back to normal text;
+// unavailable ones keep the grey, which also marks them as not choosable.
+export const emptySelectClass = "text-gray-400";
+export const selectOptionClass = "text-black";
+
 // pointer-coarse: only on touch screens, buttons grow to 44px tall, the
 // smallest size a finger hits reliably. Mouse users keep the compact look.
 export const primaryButtonClass =

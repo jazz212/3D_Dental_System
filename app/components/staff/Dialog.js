@@ -12,7 +12,9 @@ export const dialogFooterClass =
 
 // The one frame every staff pop-up uses: dim backdrop, flat white box,
 // title and close button. Each pop-up only supplies its content.
-export default function Dialog({ title, onClose, wide = false, children }) {
+// closeOnBackdropClick: off by default, so a stray click beside a form
+// doesn't throw away what was typed; a short question can turn it on.
+export default function Dialog({ title, onClose, wide = false, closeOnBackdropClick = false, children }) {
   const titleId = useId();
   const panelRef = useRef(null);
 
@@ -35,7 +37,18 @@ export default function Dialog({ title, onClose, wide = false, children }) {
   return (
     // Phones: a sheet rising from the bottom edge, within thumb reach, that
     // grows to nearly full height for long forms. From sm: a centred box.
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
+      // Mouse down on the backdrop itself, not inside the box: a text
+      // selection dragged from the box out onto the backdrop doesn't close it.
+      onMouseDown={
+        closeOnBackdropClick
+          ? (event) => {
+              if (event.target === event.currentTarget) onClose();
+            }
+          : undefined
+      }
+    >
       <div
         ref={panelRef}
         role="dialog"
