@@ -5,7 +5,15 @@ import Link from "next/link";
 import { ArrowLeft, CircleHelp, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { canMarkTooth, describeFinding, findClassOption, isBabyTooth, markableTeethText } from "@/lib/cavityClasses";
 import { placeOnTooth } from "@/lib/toothFindings";
-import { fetchChartDates, fetchChartForDate, saveChartNote, saveToothFindings } from "@/lib/dentalCharts";
+import {
+  fetchChartDates,
+  fetchChartForDate,
+  fetchChartTreatmentLinks,
+  saveChartNote,
+  saveToothFindings,
+} from "@/lib/dentalCharts";
+import { recordsRemovedBySave, treatmentSyncNotice } from "@/lib/chartTreatmentSync";
+import { procedureForCondition } from "@/lib/procedures";
 import { getClinicDateString } from "@/lib/appointmentTimes";
 import { useCurrentStaff } from "@/lib/currentStaff";
 import { fetchPatientBirthInfo } from "@/lib/patients";
@@ -19,6 +27,7 @@ import ChartDatePicker, { formatChartDate } from "./ChartDatePicker";
 import ChartDateBanner from "./ChartDateBanner";
 import ChartVisitNote, { MAX_NOTE_LENGTH } from "./ChartVisitNote";
 import ChartChangesList from "./ChartChangesList";
+import ConfirmModal from "./ConfirmModal";
 
 // The clinic charts patients aged 6 and under on the baby-teeth model and
 // patients aged 7 and over on the adult model. This is the clinic's decision:
@@ -119,6 +128,13 @@ export default function DentalChart3D({ patientId }) {
   // mark (class 2 on a front tooth, already marked). tone "info": it changed
   // what the tooth has (merged or replaced).
   const [notice, setNotice] = useState(null);
+  // The treatment records made from this date's marks ({ date, links }, see
+  // fetchChartTreatmentLinks), so a change that would delete one asks
+  // first. Loaded again after every run of saves.
+  const [treatmentLinks, setTreatmentLinks] = useState({ date: null, links: [] });
+  // A tooth change waiting for "Remove" in the pop-up: { toothNumber,
+  // records, visit, apply }, or null.
+  const [pendingRemoval, setPendingRemoval] = useState(null);
   // The workspace (switch, model, picker) is what goes full screen, so the
   // picker stays in reach there.
   const workspaceRef = useRef(null);
@@ -245,6 +261,23 @@ export default function DentalChart3D({ patientId }) {
     loadChart();
   }, [patientId, chartDate, loadAttempt]);
 
+  // The treatment records linked to the shown date's marks. A failed load
+  // (logged in lib/dentalCharts.js) leaves none, so no question is asked;
+  // the database still never deletes a record with a payment.
+  useEffect(() => {
+    let isCurrent = true;
+    fetchChartTreatmentLinks(patientId, chartDate)
+      .then((links) => {
+        if (isCurrent) setTreatmentLinks({ date: chartDate, links });
+      })
+      .catch(() => {
+        if (isCurrent) setTreatmentLinks({ date: chartDate, links: [] });
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [patientId, chartDate, changesRefreshCount]);
+
   const reloadChart = () => {
     setFindings([]);
     setLoadState("loading");
@@ -318,10 +351,12 @@ export default function DentalChart3D({ patientId }) {
 
   // Sends one queued save and resolves to the date's whole chart (its
   // findings), which both save functions return.
+  // A tooth save also says what it did to the linked treatment records
+  // (treatmentSync); a note save has none.
   const sendSave = async (save) => {
     if (save.kind === "note") {
       const chart = await saveChartNote(patientId, save.date, save.note, save.isBabyTeeth, save.correctionReason);
-      return chart.findings;
+      return { findings: chart.findings, treatmentSync: null };
     }
     return saveToothFindings(patientId, save.date, save.toothNumber, save.toothFindings, save.correctionReason);
   };
@@ -336,11 +371,13 @@ export default function DentalChart3D({ patientId }) {
     // date -> { findings, visit } of the newest answer for that date.
     const newestChartByDate = new Map();
     let hadFailure = false;
+    const treatmentSyncs = [];
 
     while (saveQueueRef.current.length > 0) {
       const save = saveQueueRef.current.shift();
       try {
-        const chartFindings = await sendSave(save);
+        const { findings: chartFindings, treatmentSync } = await sendSave(save);
+        treatmentSyncs.push(treatmentSync);
         newestChartByDate.set(save.date, { findings: chartFindings, visit: save.visit });
         setChartDates((previous) => withChartDate(previous, save.date));
       } catch {
@@ -397,6 +434,10 @@ export default function DentalChart3D({ patientId }) {
     // every run, even one with a failure, because earlier saves of the run
     // may have landed; an extra load costs little.
     setChangesRefreshCount((count) => count + 1);
+    // What the saves did to treatment records ("Added to treatment
+    // records..."), shown in place of the last click's note.
+    const syncNotice = treatmentSyncNotice(treatmentSyncs);
+    if (syncNotice) setNotice(syncNotice);
     // After a failure the failure message speaks instead; "Saved" would
     // suggest everything was kept.
     setSaveState(hadFailure ? "idle" : "saved");
@@ -442,8 +483,12 @@ export default function DentalChart3D({ patientId }) {
       );
       return { id: kept ? kept.id : crypto.randomUUID(), toothNumber, ...finding };
     });
-    setFindings((previous) => replaceToothFindings(previous, toothNumber, withIds));
-    queueToothSave(toothNumber, nextToothFindings);
+    const apply = () => {
+      setFindings((previous) => replaceToothFindings(previous, toothNumber, withIds));
+      queueToothSave(toothNumber, nextToothFindings);
+    };
+    if (askBeforeRemovingRecords(toothNumber, toothFindings, nextToothFindings, apply)) return null;
+    apply();
     return change === "combined"
       ? { tone: "info", text: `Tooth ${toothNumber} now has ${describeFindings(nextToothFindings)}.` }
       : null;
@@ -469,8 +514,35 @@ export default function DentalChart3D({ patientId }) {
     const nextToothFindings = findings.filter(
       (finding) => finding.toothNumber === removed.toothNumber && finding.id !== findingId
     );
-    setFindings((previous) => previous.filter((finding) => finding.id !== findingId));
-    queueToothSave(removed.toothNumber, nextToothFindings);
+    const apply = () => {
+      setFindings((previous) => previous.filter((finding) => finding.id !== findingId));
+      queueToothSave(removed.toothNumber, nextToothFindings);
+    };
+    const toothFindings = findings.filter((finding) => finding.toothNumber === removed.toothNumber);
+    if (askBeforeRemovingRecords(removed.toothNumber, toothFindings, nextToothFindings, apply)) return;
+    apply();
+  };
+
+  // A change that takes away a filling or extraction whose treatment record
+  // has no payment deletes that record (the database does it, in the same
+  // save), so the pop-up asks first; apply runs on "Remove". Returns true
+  // when it asked. Links still loading for a new date count as none.
+  const askBeforeRemovingRecords = (toothNumber, oldToothFindings, newToothFindings, apply) => {
+    const links = treatmentLinks.date === chartDate ? treatmentLinks.links : [];
+    const records = recordsRemovedBySave(toothNumber, oldToothFindings, newToothFindings, links);
+    if (records.length === 0) return false;
+    setPendingRemoval({ toothNumber, records, visit: dateVisitRef.current, apply });
+    return true;
+  };
+
+  // "Remove" in the pop-up: the change is made only if the same date is
+  // still shown and can still be changed.
+  const confirmPendingRemoval = () => {
+    const pending = pendingRemoval;
+    setPendingRemoval(null);
+    if (!pending || pending.visit !== dateVisitRef.current) return;
+    if (!isStillEditable()) return;
+    pending.apply();
   };
 
   // Save note: the note goes through the same queue as the marks, so it
@@ -720,6 +792,17 @@ export default function DentalChart3D({ patientId }) {
           </div>
         </div>
       </div>
+      {pendingRemoval && (
+        <ConfirmModal
+          title="Remove treatment record?"
+          message={`Tooth ${pendingRemoval.toothNumber} has an unpaid treatment record for ${pendingRemoval.records
+            .map((record) => procedureForCondition(record.conditionId))
+            .join(" and ")}. Removing this mark also removes that record.`}
+          confirmLabel="Remove"
+          onConfirm={confirmPendingRemoval}
+          onClose={() => setPendingRemoval(null)}
+        />
+      )}
     </div>
   );
 }

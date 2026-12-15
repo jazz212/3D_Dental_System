@@ -274,7 +274,14 @@ function TreatmentTable({ records, readOnly, onEdit, onDelete }) {
                   {formatToothNumbers(record.tooth_numbers) || "—"}
                 </td>
                 <td className={tableCellClass}>{record.dentist || "—"}</td>
-                <td className={moneyCellClass}>{formatPeso(record.total_amount)}</td>
+                <td className={moneyCellClass}>
+                  {/* Made from a 3D chart mark and not priced yet. */}
+                  {record.chart_id && Number(record.total_amount) === 0 ? (
+                    <span className="font-medium text-amber-700">Price pending</span>
+                  ) : (
+                    formatPeso(record.total_amount)
+                  )}
+                </td>
                 <td className={moneyCellClass}>{formatPeso(record.amount_paid)}</td>
                 <td className={`${moneyCellClass} font-medium text-gray-900`}>
                   {formatPeso(record.balance)}
