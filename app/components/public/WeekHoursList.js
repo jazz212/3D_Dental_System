@@ -3,10 +3,10 @@ import { dayNameOf } from "@/lib/clinicHours";
 import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
 import { sideHeadingClass } from "./publicStyles";
 
-// The clinic's week of opening hours under a "Clinic hours" heading. Shared
-// by the home page and About & Location, so both show the same list. The
-// page loads the hours (useClinicHours) and passes them in. Each page passes
-// its own headingId (home-…, about-…), matching the other ids on that page.
+// The clinic's week of opening hours under a "Clinic hours" heading, on About
+// & Location (home lists them no more since 2026-12-16). The page loads the
+// hours (useClinicHours) and passes them in, with its headingId (about-…),
+// matching the other ids on that page.
 
 const DAYS_MONDAY_FIRST = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 

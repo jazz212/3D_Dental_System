@@ -21,20 +21,34 @@ import { pageColumnsClass } from "./publicStyles";
 //   the photo is as wide as the screen, so a phone downloads a small copy.
 // - objectPosition is a style, not a class: Tailwind only generates classes
 //   it finds written out in full, and each page picks its own value.
+// - The photo reaches the very top of the window: the bar (PublicHeader.js)
+//   lies on it, see-through, until the photo has scrolled away. So the top
+//   space is the bar's height plus the usual 48px (64px from lg). The bar
+//   is 73px tall, 81px from md: its logo (48px, 56px from md), 24px of
+//   padding and its 1px bottom line. data-photo-header is how the bar finds
+//   the photo, to know when it has scrolled past it.
+// - The entrance when the page opens (globals.css, app/(public)/template.js):
+//   the photo settles from slightly zoomed in and never fades, because the
+//   bar's white links lie on it; the words and side column rise and fade in
+//   just after. The wrapper itself never moves, because the bar measures it.
+//   overflow-clip cuts off the zoomed-in edges so the page never scrolls
+//   sideways; clip rather than hidden, because hidden makes a box that can
+//   be scrolled by itself, and the jump to #find-us could leave the words
+//   scrolled out of place.
 export default function PhotoHeader({ imageSrc, imageAlt, objectPosition, side, children }) {
   return (
-    <div className="relative">
+    <div data-photo-header className="relative overflow-clip">
       <Image
         src={imageSrc}
         alt={imageAlt}
         fill
         sizes="100vw"
         preload
-        className="object-cover"
+        className="object-cover animate-photo-settle"
         style={{ objectPosition }}
       />
       <div aria-hidden="true" className="absolute inset-0 bg-[#111827]/60" />
-      <div className={`relative mx-auto max-w-7xl px-5 py-12 sm:px-8 lg:py-16 ${pageColumnsClass} gap-y-8 lg:items-center`}>
+      <div className={`relative mx-auto max-w-7xl px-5 pt-[121px] pb-12 sm:px-8 md:pt-[129px] lg:pt-[145px] lg:pb-16 ${pageColumnsClass} gap-y-8 lg:items-center animate-photo-words`}>
         <div className="min-w-0">{children}</div>
         {side && <div className="min-w-0">{side}</div>}
       </div>

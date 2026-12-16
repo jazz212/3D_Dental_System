@@ -11,8 +11,7 @@ import {
   sectionHeadingOnPhotoClass,
 } from "./publicStyles";
 
-// Also listed on the home page, so both pages always name the same services.
-export const clinicalServices = [
+const clinicalServices = [
   { title: "Oral Prophylaxis", sub: "(Cleaning)", desc: "Routine cleaning to remove plaque and tartar, essential for maintaining healthy gums and teeth." },
   { title: "Tooth Restoration", sub: "(Pasta)", desc: "Repairing damaged or decayed teeth using high-quality filling materials to restore function and appearance." },
   { title: "Tooth Extraction", sub: "(Bunot)", desc: "Safe and painless removal of severely damaged, decayed, or problematic teeth." },
@@ -68,13 +67,13 @@ export default function Services() {
 }
 
 // One service or X-ray as a divided row: its name in bold, the Filipino word
-// (or other detail) beside it, and its description. Shared by the home page's
-// list and both lists on this page. Each row draws only its top line and
+// (or other detail) beside it, and its description. Shared by both lists on
+// this page. Each row draws only its top line and
 // each list adds one closing line, so two lines never sit on top of each other.
 // onPhoto is for the X-rays photo, where the greys of the white page would
 // not read: there the line is white at 20% and every word pure white (see
 // XraysBand). Without it the colours stay those of the white page.
-export function ServiceRow({ title, sub, desc, onPhoto = false }) {
+function ServiceRow({ title, sub, desc, onPhoto = false }) {
   const topLineColourClass = onPhoto ? "border-white/20" : "border-[#E5E7EB]";
   const titleColourClass = onPhoto ? "text-white" : "text-[#111827]";
   const subColourClass = onPhoto ? "text-white" : "text-[#4B5563]";

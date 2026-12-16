@@ -8,12 +8,12 @@ import {
 } from "@/lib/clinicContact";
 import { arrowLinkClass, sideHeadingClass } from "./publicStyles";
 
-// Where the clinic is, in two pieces shared by the home page and About &
-// Location, so both show the same pin and the same words:
+// Where the clinic is, in two pieces: the map is shared by the home page and
+// About & Location, so both show the same pin; the words are on About only:
 // - FindUs: the address, turn-by-turn directions one tap away (Google Maps
 //   opens in a new tab or its app) and a Call link, on white under the photo
-//   header. Each page passes its own headingId (home-…, about-…), matching
-//   the other ids on that page.
+//   header. The page passes its headingId (about-…), matching the other ids
+//   on that page.
 // - ClinicMap: the Google map, darkened, on the photo header itself.
 // They are separate because the map sits on the photo while the text stays
 // below it.
