@@ -188,22 +188,33 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
       setError("That date has already passed. Pick today or a later date.");
       isValid = false;
     }
+    // A visit that keeps its saved date and times skips the taken-slot
+    // checks. A clinic closure added after it was booked covers its own
+    // slot (such visits are kept on purpose, so staff can call the patient),
+    // and that must not stop staff saving its notes, number or services.
+    // The database follows the same rule: it checks closures only when the
+    // date or times change. No other appointment can overlap the saved slot
+    // (the database never allowed it), so nothing else is missed.
+    const isTimeUnchanged =
+      formData.date === appointment?.appointment_date &&
+      formData.startTime === toSlotValue(appointment?.start_time) &&
+      formData.endTime === toSlotValue(appointment?.end_time);
     if (!formData.startTime) {
       setFieldErrors((prev) => ({ ...prev, startTime: true }));
       isValid = false;
     }
-    else if (isStartSlotTaken(formData.startTime, bookedRanges)) {
+    else if (!isTimeUnchanged && isStartSlotTaken(formData.startTime, bookedRanges)) {
       setFieldErrors((prev) => ({ ...prev, startTime: true }));
-      setError("This start time is inside another appointment.");
+      setError("This start time is inside another appointment or a clinic closure.");
       isValid = false;
     }
     if (!formData.endTime) {
       setFieldErrors((prev) => ({ ...prev, endTime: true }));
       isValid = false;
     }
-    else if (isEndSlotTaken(formData.endTime, formData.startTime, bookedRanges)) {
+    else if (!isTimeUnchanged && isEndSlotTaken(formData.endTime, formData.startTime, bookedRanges)) {
       setFieldErrors((prev) => ({ ...prev, endTime: true }));
-      setError("End time must be after the start and can't run into another appointment.");
+      setError("End time must be after the start and can't run into another appointment or a clinic closure.");
       isValid = false;
     }
     if (formData.services.length === 0) {

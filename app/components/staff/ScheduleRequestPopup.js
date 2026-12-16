@@ -82,11 +82,11 @@ export default function ScheduleRequestPopup({ request, onClose, onRequestHandle
       return;
     }
     if (isStartSlotTaken(slot.startTime, bookedRanges)) {
-      setError("This start time is inside another appointment.");
+      setError("This start time is inside another appointment or a clinic closure.");
       return;
     }
     if (isEndSlotTaken(slot.endTime, slot.startTime, bookedRanges)) {
-      setError("End time must be after the start and can't run into another appointment.");
+      setError("End time must be after the start and can't run into another appointment or a clinic closure.");
       return;
     }
 

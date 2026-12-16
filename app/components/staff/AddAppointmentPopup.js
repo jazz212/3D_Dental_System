@@ -176,7 +176,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     }
     else if (isStartSlotTaken(formData.startTime, bookedRanges)) {
       setFieldErrors((prev) => ({ ...prev, startTime: true }));
-      setError("This start time is inside another appointment.");
+      setError("This start time is inside another appointment or a clinic closure.");
       isValid = false;
     }
     if (!formData.endTime) {
@@ -185,7 +185,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     }
     else if (isEndSlotTaken(formData.endTime, formData.startTime, bookedRanges)) {
       setFieldErrors((prev) => ({ ...prev, endTime: true }));
-      setError("End time must be after the start and can't run into another appointment.");
+      setError("End time must be after the start and can't run into another appointment or a clinic closure.");
       isValid = false;
     }
     if (formData.services.length === 0) {
