@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CircleHelp, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { canMarkTooth, describeFinding, findClassOption, isBabyTooth, markableTeethText } from "@/lib/cavityClasses";
-import { placeOnTooth } from "@/lib/toothFindings";
+import { findingKey, newestPlacedFirst, placeOnTooth } from "@/lib/toothFindings";
 import {
   deleteChartTreatmentRecord,
   fetchChartDates,
@@ -164,6 +164,16 @@ export default function DentalChart3D({ patientId }) {
   const [inspectedTooth, setInspectedTooth] = useState(null);
   // Worked out from `findings` each time, so it follows adds and removals.
   const inspectedToothFindings = findings.filter((finding) => finding.toothNumber === inspectedTooth);
+  // The findings placed on this visit to the page, newest first, as
+  // findingKey keys (lib/toothFindings.js). Not saved: after a reload the
+  // list is in tooth order again. Emptied when the date changes, because the
+  // order belongs to the date it was made on.
+  const [recentlyPlacedKeys, setRecentlyPlacedKeys] = useState([]);
+  // The "Marked findings" list shows the newest placed findings on top, so
+  // the one just clicked is easy to find. Worked out each render, like
+  // inspectedToothFindings, so it follows the database's answer after a
+  // save. Only the list is sorted; the model and picker get `findings`.
+  const listedFindings = newestPlacedFirst(findings, recentlyPlacedKeys);
   const hasBirthInfo = birthInfo !== undefined;
   const dentition = dentitionOn(chartDate, birthInfo);
 
@@ -316,6 +326,7 @@ export default function DentalChart3D({ patientId }) {
     setOtherTeethMarksHidden(false);
     setLoadState("loading");
     setInspectedTooth(null);
+    setRecentlyPlacedKeys([]);
     setNotice(null);
     // A save still on its way for the old date keeps "Saving…" up until it ends.
     if (!isSendingRef.current) setSaveState("idle");
@@ -500,6 +511,12 @@ export default function DentalChart3D({ patientId }) {
       return { id: kept ? kept.id : crypto.randomUUID(), toothNumber, ...finding };
     });
     setFindings((previous) => replaceToothFindings(previous, toothNumber, withIds));
+    // The findings this click made (those that didn't keep an old id) go to
+    // the top of the "Marked findings" list.
+    const placedKeys = withIds
+      .filter((finding) => !toothFindings.some((old) => old.id === finding.id))
+      .map((finding) => findingKey(finding));
+    setRecentlyPlacedKeys((previous) => [...placedKeys, ...previous]);
     queueToothSave(toothNumber, nextToothFindings);
     return change === "combined"
       ? { tone: "info", text: `Tooth ${toothNumber} now has ${describeFindings(nextToothFindings)}.` }
@@ -793,7 +810,7 @@ export default function DentalChart3D({ patientId }) {
                   <ChartLoadError onRetry={reloadChart} />
                 ) : (
                   <FindingsList
-                    findings={findings}
+                    findings={listedFindings}
                     onRemove={canEdit ? removeFinding : null}
                     isLoading={loadState === "loading"}
                   />
