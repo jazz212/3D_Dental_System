@@ -177,7 +177,8 @@ export default function DentalChart3D({ patientId }) {
   const hasBirthInfo = birthInfo !== undefined;
   const dentition = dentitionOn(chartDate, birthInfo);
 
-  // Clears the chosen finding (and its tint), the tooth bar and the note.
+  // Clears the chosen finding (and its tint), the double-clicked tooth's
+  // highlight and the note.
   // Only uses state setters, which never change, so it is made once.
   const clearSelection = useCallback(() => {
     setSelectedFinding(null);
@@ -695,7 +696,6 @@ export default function DentalChart3D({ patientId }) {
             onSelect={chooseFinding}
             inspectedTooth={inspectedTooth}
             toothFindings={inspectedToothFindings}
-            onCloseInspection={() => setInspectedTooth(null)}
             arch={arch}
             dentition={dentition}
             isReadOnly={!canEdit}
@@ -832,6 +832,7 @@ export default function DentalChart3D({ patientId }) {
                     findings={listedFindings}
                     onRemove={canEdit ? removeFinding : null}
                     isLoading={loadState === "loading"}
+                    highlightedTooth={inspectedTooth}
                   />
                 )}
                 {loadState === "ready" && (

@@ -1,7 +1,7 @@
 import Image from "next/image";
-import { Check, X } from "lucide-react";
-import { CONDITIONS, EXTRACTION_CONDITIONS, PICKER_GROUPS, canMarkTooth, describeFinding, findClassOption } from "@/lib/cavityClasses";
-import { panelClass, rowActionButtonClass } from "./staffStyles";
+import { Check } from "lucide-react";
+import { CONDITIONS, EXTRACTION_CONDITIONS, PICKER_GROUPS, canMarkTooth, findClassOption } from "@/lib/cavityClasses";
+import { panelClass } from "./staffStyles";
 
 // The dentist's own drawings, cut from the class sheets (one example tooth
 // per class, in red and in blue).
@@ -10,15 +10,16 @@ const THUMBNAIL_FOLDER = "/models/cavity-marks/thumbnails";
 // The "paint box" for the 3D chart: every class, each as the dentist's red
 // (caries) and blue (restoration) drawing. Staff pick one, then click a tooth.
 // inspectedTooth / toothFindings: a double-clicked tooth and the findings
-// on it; those findings are highlighted. onCloseInspection stops that.
+// on it; those findings' drawings are highlighted. The tooth's findings are
+// written out (highlighted) in the Marked findings list, not here.
 // arch: the chart's Upper / Lower / Both view; the Premolars section shows
 // the lower premolar drawings while the lower arch is shown, else the upper.
 // dentition: "baby" or "adult", the teeth model the chart shows.
 // selected / onSelect: { classId, conditionId, pickerGroupId }.
 // isReadOnly: the chart can't be changed (a past date not being corrected),
-// so the drawings can't be chosen; a double-clicked tooth's bar and its
-// highlighted drawings still work, so staff can still read a tooth.
-export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, onCloseInspection, arch, dentition, isReadOnly = false }) {
+// so the drawings can't be chosen; a double-clicked tooth's highlighted
+// drawings still show, so staff can still read a tooth.
+export default function ClassPicker({ selected, onSelect, inspectedTooth, toothFindings, arch, dentition, isReadOnly = false }) {
   // Only the section that fits the inspected tooth is highlighted, so a
   // premolar's Class 1 doesn't light up the Molars section too.
   const isOnTooth = (classOption, condition, pickerGroupId) =>
@@ -32,41 +33,31 @@ export default function ClassPicker({ selected, onSelect, inspectedTooth, toothF
   // The how-to line and colour key (ClassPickerHelp) are shown by the page
   // in its header row, so the strip starts with the sections and its
   // heading is for screen readers only.
-  // The strip is a container (@container): on a wide strip (@6xl, 72rem,
-  // enough for all four sections plus a readable bar) a double-clicked
-  // tooth's bar sits to the right of the sections, in room that is empty
-  // anyway; on a narrower strip it goes on a line above them. It switches
-  // on the strip's own width, not the screen's, because the sidebar open or
-  // closed changes how wide the strip is.
+  // A double-clicked tooth adds no text here: written beside the sections it
+  // got squeezed into a narrow column on some widths. Its findings are
+  // highlighted in the Marked findings list instead, so the strip never
+  // changes size.
   return (
-    <section aria-label="Choose a finding" className={`${panelClass} @container px-3 py-2`}>
+    <section aria-label="Choose a finding" className={`${panelClass} px-3 py-2`}>
       <h2 className="sr-only">Choose a finding</h2>
-      <div className="flex flex-col gap-2 @6xl:flex-row @6xl:items-start @6xl:gap-5">
-        {inspectedTooth !== null && (
-          <div className="min-w-0 @6xl:order-last @6xl:flex-1">
-            <InspectedToothBar toothNumber={inspectedTooth} toothFindings={toothFindings} onClose={onCloseInspection} />
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {/* Children have no premolars, so no baby tooth takes the
-              Premolars drawings (canMarkTooth): the section is left out
-              rather than offering drawings that can't be placed. */}
-          {PICKER_GROUPS.filter(
-            (pickerGroup) => !(dentition === "baby" && pickerGroup.id === "premolar")
-          ).map((pickerGroup) => (
-            <PickerSection
-              key={pickerGroup.id}
-              pickerGroup={pickerGroup}
-              arch={arch}
-              selected={selected}
-              onSelect={onSelect}
-              isOnTooth={isOnTooth}
-              inspectedTooth={inspectedTooth}
-              isReadOnly={isReadOnly}
-            />
-          ))}
-        </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {/* Children have no premolars, so no baby tooth takes the
+            Premolars drawings (canMarkTooth): the section is left out
+            rather than offering drawings that can't be placed. */}
+        {PICKER_GROUPS.filter(
+          (pickerGroup) => !(dentition === "baby" && pickerGroup.id === "premolar")
+        ).map((pickerGroup) => (
+          <PickerSection
+            key={pickerGroup.id}
+            pickerGroup={pickerGroup}
+            arch={arch}
+            selected={selected}
+            onSelect={onSelect}
+            isOnTooth={isOnTooth}
+            inspectedTooth={inspectedTooth}
+            isReadOnly={isReadOnly}
+          />
+        ))}
       </div>
     </section>
   );
@@ -163,6 +154,8 @@ function PickerSection({ pickerGroup, arch, selected, onSelect, isOnTooth, inspe
 // as a drawing (FindingButton): a thick dark ring when chosen, a light
 // background and a check badge when it is on the double-clicked tooth, and
 // disabled on a read-only chart. No drawing: the dentist's sheets have none.
+// Small text and padding so the pair is not much wider than a drawing; on a
+// touch screen they keep the 44px tap height.
 function ExtractionButton({ condition, pickerGroup, isSelected, isOnTooth, inspectedTooth, onSelect, isReadOnly }) {
   const label = `${pickerGroup.label}: ${condition.label}${isOnTooth ? `, on tooth ${inspectedTooth}` : ""}`;
   return (
@@ -174,7 +167,7 @@ function ExtractionButton({ condition, pickerGroup, isSelected, isOnTooth, inspe
       aria-pressed={isSelected}
       disabled={isReadOnly}
       style={{ color: condition.color, ...(isOnTooth ? { backgroundColor: condition.hintColor } : {}) }}
-      className={`relative h-11 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed ${
+      className={`relative h-9 pointer-coarse:h-11 rounded-lg border border-gray-300 bg-white px-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed ${
         isOnTooth ? "" : "disabled:opacity-50"
       } ${isSelected ? "ring-2 ring-offset-1 ring-gray-900" : "enabled:hover:bg-gray-100"}`}
     >
@@ -199,27 +192,6 @@ function thumbnailFileFor(classOption, condition, pickerGroup, arch) {
   if (!pickerGroup.premolarDrawings) return `${THUMBNAIL_FOLDER}/${baseName}.png`;
   const archWord = arch === "lower" ? "lower" : "upper";
   return `${THUMBNAIL_FOLDER}/${baseName}-premolar-${archWord}.png`;
-}
-
-// "Tooth 16: Class 1 caries, Class 5 restoration" with a close button.
-// role="status" so screen readers announce it when a tooth is double-clicked.
-function InspectedToothBar({ toothNumber, toothFindings, onClose }) {
-  const summary =
-    toothFindings.length === 0
-      ? "No findings yet."
-      : toothFindings
-          .map((finding) => describeFinding(finding.classId, finding.conditionId))
-          .join(", ");
-  return (
-    <div role="status" className="flex w-full items-start gap-2 rounded-lg bg-gray-50 p-2 text-sm">
-      <p className="flex-1">
-        <span className="font-semibold">Tooth {toothNumber}:</span> {summary}
-      </p>
-      <button type="button" onClick={onClose} aria-label={`Stop showing tooth ${toothNumber}`} className={rowActionButtonClass}>
-        <X className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
-  );
 }
 
 // One class: its short name ("2 MD", full name on hover), then its red and
