@@ -39,7 +39,7 @@ export function ReasonField({ id, value, onChange, disabled }) {
 // cancelLabel: the way out ("Cancel", or "Keep appointment" when "Cancel"
 //   would be confusing next to "Cancel appointment").
 // loading / loadingLabel: while the action runs, the red button shows
-//   loadingLabel and both buttons are disabled.
+//   loadingLabel, both buttons are disabled and the pop-up can't be closed.
 // error: shown inside the pop-up, so a failed action can be tried again.
 // closeOnBackdropClick: passed to Dialog.
 // children: optional extra fields under the message (ReasonField below).
@@ -57,8 +57,15 @@ export default function ConfirmModal({
   closeOnBackdropClick = false,
   children,
 }) {
+  // Dialog's X button, Escape and backdrop click close the pop-up too, so
+  // they are ignored while the action runs, like the two buttons below:
+  // otherwise the pop-up could vanish halfway, before its outcome is shown.
+  const closeUnlessLoading = () => {
+    if (!loading) onClose();
+  };
+
   return (
-    <Dialog title={title} onClose={onClose} closeOnBackdropClick={closeOnBackdropClick}>
+    <Dialog title={title} onClose={closeUnlessLoading} closeOnBackdropClick={closeOnBackdropClick}>
       <div className={dialogBodyClass}>
         <p className="text-gray-600">{message}</p>
         {children}

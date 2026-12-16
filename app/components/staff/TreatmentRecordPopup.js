@@ -29,12 +29,23 @@ const NO_ERRORS = {
   amountPaid: false,
 };
 
+// Same look as the read-only Age field on Add Patient: grey fill and text, a
+// not-allowed cursor. (bg-gray-50 comes after the mint fill in the built
+// stylesheet, so it wins.) No tabIndex={-1}: the fields stay focusable, so
+// keyboard and screen reader users can still read them.
+const readOnlyFieldClass = `${fieldClass()} cursor-not-allowed bg-gray-50 text-gray-600`;
+
 // Adds a treatment record, or edits one when `record` is given. `visit` (an
 // appointment_details row) is set when opened right after a visit is marked
 // completed: the date and service are filled in from it and the record is
 // linked to that visit.
+// A record the 3D chart made gets its date, procedure and teeth from the
+// chart's marks, and the database refuses changes to them here (they would
+// no longer match the chart). Those fields are read-only for it; only the
+// dentist and the amounts can be edited.
 export default function TreatmentRecordPopup({ patientId, record, visit, onClose, onSaved }) {
   const isEditing = Boolean(record);
+  const isFromChart = isEditing && Boolean(record.created_from_chart);
   const [formData, setFormData] = useState({
     date: record?.procedure_date || visit?.appointment_date || getLocalDateString(new Date()),
     procedure: record?.procedure || visit?.service || "",
@@ -98,7 +109,7 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
     setSubmitting(true);
     try {
       if (isEditing) {
-        await updateTreatmentRecord(record.id, formData);
+        await updateTreatmentRecord(record.id, formData, isFromChart);
       } else {
         await createTreatmentRecord(patientId, formData, visit?.id);
       }
@@ -123,6 +134,12 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
               completed. Adjust the procedure and amounts, then save.
             </p>
           )}
+          {/* Read out with each read-only field (aria-describedby). */}
+          {isFromChart && (
+            <p id="treatment-chart-hint" className="rounded-lg bg-[#F0FDFA] px-3 py-2 text-sm text-[#004D45]">
+              Made from the 3D chart. Change the date, procedure and teeth there.
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
               <label htmlFor="treatment-date" className={labelClass}>
@@ -134,7 +151,9 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
                 type="date"
                 value={formData.date}
                 onChange={handleChange}
-                className={fieldClass(fieldErrors.date)}
+                readOnly={isFromChart}
+                aria-describedby={isFromChart ? "treatment-chart-hint" : undefined}
+                className={isFromChart ? readOnlyFieldClass : fieldClass(fieldErrors.date)}
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -149,9 +168,10 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
                 placeholder="e.g. 11, 12"
                 value={formData.toothNumbers}
                 onChange={handleChange}
+                readOnly={isFromChart}
                 aria-invalid={fieldErrors.toothNumbers}
-                aria-describedby="treatment-teeth-help"
-                className={fieldClass(fieldErrors.toothNumbers)}
+                aria-describedby={isFromChart ? "treatment-chart-hint treatment-teeth-help" : "treatment-teeth-help"}
+                className={isFromChart ? readOnlyFieldClass : fieldClass(fieldErrors.toothNumbers)}
               />
               <p
                 id="treatment-teeth-help"
@@ -173,8 +193,10 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
               placeholder="e.g. Tooth filling"
               value={formData.procedure}
               onChange={handleChange}
+              readOnly={isFromChart}
               aria-invalid={fieldErrors.procedure}
-              className={fieldClass(fieldErrors.procedure)}
+              aria-describedby={isFromChart ? "treatment-chart-hint" : undefined}
+              className={isFromChart ? readOnlyFieldClass : fieldClass(fieldErrors.procedure)}
             />
           </div>
 

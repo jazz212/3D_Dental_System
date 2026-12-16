@@ -80,7 +80,10 @@ export default function DentalChart3D({ patientId }) {
   // until the first load answers; null if the patient wasn't found. Kept
   // when the date changes, so the model only reloads if the set changes.
   const [birthInfo, setBirthInfo] = useState(undefined);
-  const [saveState, setSaveState] = useState("idle"); // idle | saving | saved
+  // idle | saving | saved | failed. "failed": the last save run had a
+  // failure. Only then does the page say "Not saved"; a later run that
+  // succeeds says "Saved" again (the failure message stays, see below).
+  const [saveState, setSaveState] = useState("idle");
   // Saves that failed: { kind: "tooth", date, toothNumber,
   // laterChangesDropped } or { kind: "note", date, noteKeptOnScreen }.
   // Shown until staff dismiss them, because a failed mark is gone from the
@@ -140,10 +143,15 @@ export default function DentalChart3D({ patientId }) {
   // "Done today" (true) or "Already there" (false): whether marks added now
   // are work done on this date, which get a treatment record. Kept with the
   // patient and date it was chosen for, so another patient or date starts
-  // at "Done today" again.
+  // at the default again.
+  // The default is "Done today" on today's chart but "Already there" on a
+  // past date (a dentist's correction): corrections are mostly marks that
+  // were already there, and "Done" would make a billing record ("Price
+  // pending") dated that past day. The option stays ("Done that day") for
+  // work that really was done that day but never charted.
   const [workMode, setWorkMode] = useState({ patientId: null, date: null, doneToday: true });
   const workDoneToday =
-    workMode.patientId === patientId && workMode.date === chartDate ? workMode.doneToday : true;
+    workMode.patientId === patientId && workMode.date === chartDate ? workMode.doneToday : !isPastDate;
   const chooseWorkDoneToday = (doneToday) => setWorkMode({ patientId, date: chartDate, doneToday });
   // The workspace (switch, model, picker) is what goes full screen, so the
   // picker stays in reach there.
@@ -435,17 +443,20 @@ export default function DentalChart3D({ patientId }) {
     const syncNotice = treatmentSyncNotice(treatmentSyncs, getClinicDateString(), formatChartDate);
     if (syncNotice) setNotice(syncNotice);
     // Records left with no tooth marked: ask whether to delete them.
+    // isDeleting is kept: if a delete is running, the pop-up's buttons must
+    // stay off; the records added here are asked about once it ends (see
+    // confirmDeletes).
     const toConfirm = recordsToConfirmDeleting(treatmentSyncs);
     if (toConfirm.length > 0) {
       setPendingDeletes((previous) => {
         const asked = previous?.records ?? [];
         const added = toConfirm.filter((record) => !asked.some((each) => each.recordId === record.recordId));
-        return { records: [...asked, ...added], isDeleting: false };
+        return { records: [...asked, ...added], isDeleting: previous?.isDeleting ?? false };
       });
     }
-    // After a failure the failure message speaks instead; "Saved" would
-    // suggest everything was kept.
-    setSaveState(hadFailure ? "idle" : "saved");
+    // After a failure, "failed" shows "Not saved"; "Saved" would suggest
+    // everything was kept.
+    setSaveState(hadFailure ? "failed" : "saved");
   };
 
   // A click on a tooth places the chosen finding, then un-chooses it so the
@@ -521,9 +532,13 @@ export default function DentalChart3D({ patientId }) {
 
   // The pop-up's "Delete": each record is deleted by the database only if
   // no tooth on it is marked and nothing is paid (checked again there).
+  // A save run that ends meanwhile can add records to the pop-up. Only the
+  // records shown when Delete was pressed are deleted and taken off it; any
+  // added meanwhile stay, with the buttons on again, so staff are asked
+  // about them instead of them being dropped.
   const confirmDeletes = async () => {
     const { records } = pendingDeletes;
-    setPendingDeletes({ records, isDeleting: true });
+    setPendingDeletes((previous) => ({ ...previous, isDeleting: true }));
     const results = [];
     for (const record of records) {
       try {
@@ -533,7 +548,11 @@ export default function DentalChart3D({ patientId }) {
         results.push({ record, deleted: false, reason: "error" });
       }
     }
-    setPendingDeletes(null);
+    const handledIds = records.map((record) => record.recordId);
+    setPendingDeletes((previous) => {
+      const stillToAsk = (previous?.records ?? []).filter((record) => !handledIds.includes(record.recordId));
+      return stillToAsk.length > 0 ? { records: stillToAsk, isDeleting: false } : null;
+    });
     setNotice(deleteOutcomeNotice(records, results, getClinicDateString(), formatChartDate));
   };
 
@@ -627,7 +646,9 @@ export default function DentalChart3D({ patientId }) {
           {/* Part of the picker, so pressing it keeps the chosen drawing,
               as it did inside the strip. */}
           <div data-keeps-selection className="flex flex-wrap items-center gap-3">
-            {canEdit && <WorkModeSwitch doneToday={workDoneToday} onChange={chooseWorkDoneToday} />}
+            {canEdit && (
+              <WorkModeSwitch doneToday={workDoneToday} isPastDate={isPastDate} onChange={chooseWorkDoneToday} />
+            )}
             <ClassPickerHelp />
           </div>
         </div>
@@ -693,8 +714,10 @@ export default function DentalChart3D({ patientId }) {
                 )}
               </div>
               {/* Over the model, so it is seen even when the message in the
-                  side column is out of view; that message is the alert. */}
-              {saveFailures.length > 0 && (
+                  side column is out of view; that message is the alert.
+                  Only after a failed run: once a later run succeeds, the
+                  model is saved again, though the message stays. */}
+              {saveState === "failed" && saveFailures.length > 0 && (
                 <p
                   aria-hidden="true"
                   className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-md bg-red-600 px-3 py-1 text-sm font-semibold text-white shadow"
@@ -801,19 +824,23 @@ export default function DentalChart3D({ patientId }) {
             </div>
           </div>
         </div>
+        {/* Inside the workspace: in full screen the browser shows only that
+            element, so a pop-up outside it would stay hidden behind. It is
+            fixed (Dialog.js), so it still covers the whole screen and
+            doesn't take a place in this column. */}
+        {pendingDeletes && (
+          <ConfirmModal
+            title={pendingDeletes.records.length === 1 ? "Delete treatment record?" : "Delete treatment records?"}
+            message={deleteQuestion(pendingDeletes.records, getClinicDateString(), formatChartDate, formatPeso)}
+            confirmLabel="Delete"
+            cancelLabel="Keep record"
+            loading={pendingDeletes.isDeleting}
+            loadingLabel="Deleting…"
+            onConfirm={confirmDeletes}
+            onClose={keepRecords}
+          />
+        )}
       </div>
-      {pendingDeletes && (
-        <ConfirmModal
-          title={pendingDeletes.records.length === 1 ? "Delete treatment record?" : "Delete treatment records?"}
-          message={deleteQuestion(pendingDeletes.records, getClinicDateString(), formatChartDate, formatPeso)}
-          confirmLabel="Delete"
-          cancelLabel="Keep record"
-          loading={pendingDeletes.isDeleting}
-          loadingLabel="Deleting…"
-          onConfirm={confirmDeletes}
-          onClose={keepRecords}
-        />
-      )}
     </div>
   );
 }
@@ -957,13 +984,14 @@ function GestureHelp() {
 // "Done today" / "Already there": whether new marks are work done on the
 // shown date (they get a treatment record) or work the patient already had
 // (chart only). Two radio buttons, so the choice on is always shown and
-// read out.
+// read out. On a past date (a dentist's correction) "today" would be wrong,
+// so the first option reads "Done that day" there.
 const WORK_MODES = [
-  { doneToday: true, label: "Done today" },
-  { doneToday: false, label: "Already there" },
+  { doneToday: true, label: "Done today", pastDateLabel: "Done that day" },
+  { doneToday: false, label: "Already there", pastDateLabel: "Already there" },
 ];
 
-function WorkModeSwitch({ doneToday, onChange }) {
+function WorkModeSwitch({ doneToday, isPastDate, onChange }) {
   return (
     <fieldset className="flex items-center gap-2">
       <legend className="sr-only">New marks are</legend>
@@ -983,7 +1011,7 @@ function WorkModeSwitch({ doneToday, onChange }) {
               checked={doneToday === mode.doneToday}
               onChange={() => onChange(mode.doneToday)}
             />
-            {mode.label}
+            {isPastDate ? mode.pastDateLabel : mode.label}
           </label>
         ))}
       </div>
@@ -1028,10 +1056,11 @@ function ChartSourceNote({ chartDate, savedDate, otherTeethMarksHidden, dentitio
   return <p className="text-gray-600">{text}</p>;
 }
 
-// "Saving…" or "Saved". Always in the page (empty when idle) and
-// role="status", so screen readers hear each change.
+// "Saving…", "Saved" or "Not saved". Always in the page (empty when idle)
+// and role="status", so screen readers hear each change. "Not saved" only
+// after a failed run whose message hasn't been dismissed.
 function SaveStatus({ saveState, hasFailures }) {
-  if (saveState !== "saving" && hasFailures) {
+  if (saveState === "failed" && hasFailures) {
     return <p role="status" className="ml-auto shrink-0 font-semibold text-red-700">Not saved</p>;
   }
   return (
