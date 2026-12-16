@@ -1,6 +1,7 @@
 "use client";
 
 import { Info, MapPin, Phone } from "lucide-react";
+import ClinicClosures from "./ClinicClosures";
 import OperatingHoursEditor from "./OperatingHoursEditor";
 import PhoneLink from "./PhoneLink";
 import { CLINIC_PHONE } from "@/lib/clinicContact";
@@ -27,10 +28,12 @@ export default function Settings() {
         </p>
       </div>
 
-      {/* Hours lead (left, and first on phones); details are reference only */}
+      {/* Hours lead (left, and first on phones); details are reference only.
+          Closures sit right under the weekly hours because they change them. */}
       <div className="grid grid-cols-1 items-start gap-4 mt-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="flex flex-col gap-4 lg:col-span-2">
           <OperatingHoursEditor />
+          <ClinicClosures />
         </div>
 
         <section className="bg-white border border-gray-200 rounded-lg p-5">
