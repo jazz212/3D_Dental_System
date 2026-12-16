@@ -563,16 +563,19 @@ export default function AddPatient({ patientId: newPatientId, visitId = null }) 
                   </div>
                   <div className="flex flex-col gap-1">
                     <label htmlFor="patient-age" className="text-sm font-medium">Age</label>
-                    {/* Worked out from the birth date, so the two can't disagree. */}
+                    {/* Worked out from the birth date, so the two can't disagree.
+                        disabled rather than readOnly, like the booking form's
+                        Age: a readOnly field still takes a click and shows a
+                        focus box, which looks like it can be typed in. The
+                        last two classes keep the browser from fading the
+                        disabled text, so the age stays readable. */}
                     <input
                       id="patient-age"
                       type="text"
-                      readOnly
-                      tabIndex={-1}
-                      aria-readonly="true"
+                      disabled
                       value={formatAge(profile.birthDate)}
                       placeholder="From birth date"
-                      className={fieldClass() + " cursor-not-allowed bg-gray-50 text-gray-600"}
+                      className={fieldClass() + " cursor-not-allowed bg-gray-50 text-gray-600 disabled:opacity-100 [-webkit-text-fill-color:currentColor]"}
                     />
                   </div>
                   <div className="flex flex-col gap-1">
