@@ -190,17 +190,36 @@ export default function DentalChart3D({ patientId }) {
   // holds the Upper / Lower / Both switch, Reset view and Full screen, are
   // marked data-keeps-selection, because choosing a finding, switching
   // arches or resetting the view before clicking a tooth must keep working.
+  // Whether a press is outside is decided where it began (pointerdown), but
+  // the clearing waits for its click. Clearing on pointerdown hid the notice
+  // while the button was still held down, so the findings list jumped up
+  // under the pointer: the release landed on another row, nothing was
+  // removed, and the next press removed a different finding. Deciding at
+  // pointerdown keeps the old rule for drags: one that turns the model and
+  // ends outside it clears nothing; one that starts outside clears.
   useEffect(() => {
-    const clearIfOutside = (event) => {
-      if (!event.target.closest("[data-keeps-selection]")) clearSelection();
+    let pressBeganOutside = false;
+    const rememberWherePressBegan = (event) => {
+      pressBeganOutside = !event.target.closest("[data-keeps-selection]");
+    };
+    const clearIfPressedOutside = (event) => {
+      // detail 0: a click made with the keyboard (Enter or Space on a
+      // button). Keys never cleared anything here, only Esc does.
+      if (event.detail === 0) return;
+      if (pressBeganOutside) clearSelection();
     };
     const clearOnEscape = (event) => {
       if (event.key === "Escape") clearSelection();
     };
-    document.addEventListener("pointerdown", clearIfOutside);
+    document.addEventListener("pointerdown", rememberWherePressBegan);
+    // Capture phase: this runs before the page's own click handlers (React
+    // handles clicks on the document too), so one that shows a new notice,
+    // such as Keep record, isn't wiped straight after.
+    document.addEventListener("click", clearIfPressedOutside, true);
     document.addEventListener("keydown", clearOnEscape);
     return () => {
-      document.removeEventListener("pointerdown", clearIfOutside);
+      document.removeEventListener("pointerdown", rememberWherePressBegan);
+      document.removeEventListener("click", clearIfPressedOutside, true);
       document.removeEventListener("keydown", clearOnEscape);
     };
   }, [clearSelection]);
