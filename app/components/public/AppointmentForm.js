@@ -8,6 +8,7 @@ import { fetchBookedSlots, submitAppointmentRequest } from "@/lib/appointmentReq
 import {
   TIME_WINDOWS,
   groupBookedSlots,
+  isDateClosedAllDay,
   isDateFullyBooked,
   monthDateRange,
   windowStatuses,
@@ -87,6 +88,10 @@ function preferredDateProblem(date, weekHours, bookedByDate) {
   if (date === todayString && minutesNow() >= timeToMinutes(hours.closeTime)) {
     return "The clinic has closed for today. Choose another date.";
   }
+  // A day off the dentist set: said as closed, the way a weekly closed day is.
+  if (isDateClosedAllDay(date, bookedByDate)) {
+    return "The clinic is closed on that date. Choose another date.";
+  }
   if (isDateFullyBooked(date, bookedByDate, new Date())) {
     return "That date is fully booked. Choose another date.";
   }
@@ -105,6 +110,8 @@ function calendarDayProblem(date, weekHours, bookedByDate) {
       return { reason: "clinic closed for today", shortLabel: null };
     }
   }
+  // A day off the dentist set looks like a weekly closed day, not "Full".
+  if (isDateClosedAllDay(date, bookedByDate)) return { reason: "clinic closed", shortLabel: null };
   if (isDateFullyBooked(date, bookedByDate, new Date())) {
     return { reason: "fully booked", shortLabel: "Full" };
   }
