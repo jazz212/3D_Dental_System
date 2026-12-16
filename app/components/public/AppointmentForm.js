@@ -12,7 +12,13 @@ import {
   monthDateRange,
   windowStatuses,
 } from "@/lib/availability";
-import { BOOKING_REASONS } from "@/lib/bookingReasons";
+import {
+  BOOKING_REASONS,
+  BOOKING_REASON_MINUTES,
+  MAX_BOOKING_REASONS,
+  estimateBookingMinutes,
+  formatDuration,
+} from "@/lib/bookingReasons";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
 import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
@@ -196,6 +202,10 @@ export default function AppointmentForm() {
   // Newborns are accepted, so a baby shows as e.g. "8 months".
   const ageText = formatAge(form.dateOfBirth);
 
+  // Once this many reasons are ticked, the rest are disabled (see the
+  // reason checkboxes below). The database refuses more as well.
+  const isAtReasonLimit = form.reasons.length >= MAX_BOOKING_REASONS;
+
   function validate() {
     const next = {};
     if (!form.fullName.trim()) next.fullName = "Enter the patient's full name.";
@@ -329,9 +339,9 @@ export default function AppointmentForm() {
           <input
             id="booking-age"
             type="text"
-            readOnly
-            tabIndex={-1}
-            aria-readonly="true"
+            // disabled rather than readOnly: a readOnly field still takes a
+            // click and shows a focus box, which looks like it can be typed in.
+            disabled
             placeholder="Calculated from date of birth"
             value={ageText}
             className={readOnlyInputClass}
@@ -461,31 +471,80 @@ export default function AppointmentForm() {
           screen readers announce the question before each option. */}
       <fieldset className="mb-6">
         <legend className="mb-2 block text-sm font-medium text-[#111827]">
-          Reason for visit (select all that apply) <span className="text-red-600">*</span>
+          Reason for visit (pick up to {MAX_BOOKING_REASONS}) <span className="text-red-600">*</span>
         </legend>
         <div
           className={`grid grid-cols-1 gap-1 rounded-lg border p-2 sm:grid-cols-2 ${
             errors.reasons ? "border-red-600" : "border-[#D1D5DB]"
           }`}
         >
-          {BOOKING_REASONS.map((t, index) => (
-            // Each row is at least 44px tall so it's easy to tap on a phone.
-            <label
-              key={t}
-              htmlFor={`booking-reason-${index}`}
-              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-base text-[#111827] hover:bg-[#F0FDFA]"
-            >
-              <input
-                id={`booking-reason-${index}`}
-                type="checkbox"
-                checked={form.reasons.includes(t)}
-                onChange={() => toggleReason(t)}
-                className={`h-5 w-5 shrink-0 cursor-pointer accent-[#00685F] ${focusRingClass}`}
-              />
-              {t}
-            </label>
-          ))}
+          {BOOKING_REASONS.map((reason, index) => {
+            const isTicked = form.reasons.includes(reason);
+            // At the limit the unticked reasons are disabled, so the patient
+            // sees the limit before trying instead of getting an error after.
+            // The ticked ones stay enabled, so one can be unticked to make room.
+            const isDisabled = isAtReasonLimit && !isTicked;
+            return (
+              // Each row is at least 44px tall so it's easy to tap on a phone.
+              // A disabled row has no hover tint, so it doesn't look clickable.
+              <label
+                key={reason}
+                htmlFor={`booking-reason-${index}`}
+                className={`flex min-h-11 items-center gap-3 rounded-lg px-2 py-2 text-base ${
+                  isDisabled
+                    ? "cursor-not-allowed text-[#6B7280]"
+                    : "cursor-pointer text-[#111827] hover:bg-[#F0FDFA]"
+                }`}
+              >
+                {/* A disabled checkbox drops out of the Tab order, so the hint
+                    below is tied to every checkbox to say why some are greyed. */}
+                <input
+                  id={`booking-reason-${index}`}
+                  type="checkbox"
+                  checked={isTicked}
+                  disabled={isDisabled}
+                  onChange={() => toggleReason(reason)}
+                  aria-describedby="booking-reasons-limit-hint"
+                  className={`h-5 w-5 shrink-0 accent-[#00685F] ${
+                    isDisabled ? "cursor-not-allowed" : "cursor-pointer"
+                  } ${focusRingClass}`}
+                />
+                {/* The label is a flex row, so the reason and its estimate share
+                    one span; apart they would sit side by side as two columns.
+                    nowrap keeps "about 1 hr 30 min" together on a phone. */}
+                <span>
+                  {reason}{" "}
+                  <span
+                    className={`whitespace-nowrap text-sm ${
+                      isDisabled ? "text-[#6B7280]" : "text-[#4B5563]"
+                    }`}
+                  >
+                    about {formatDuration(BOOKING_REASON_MINUTES[reason])}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
         </div>
+        {/* Always in the page (empty, with no margin, when nothing is ticked)
+            so screen readers hear the line when it first appears, not only
+            when it changes. Not hidden: display:none would take it out of
+            what screen readers track. Shown only; the estimate is never sent. */}
+        <p role="status" className="mt-2 text-sm text-[#4B5563] empty:mt-0">
+          {form.reasons.length > 0 &&
+            `Estimated visit length: about ${formatDuration(estimateBookingMinutes(form.reasons))}. The clinic confirms the exact time.`}
+        </p>
+        {/* Same always-in-the-page, no-space-when-empty approach as the line
+            above. Placed under it so appearing at the limit pushes nothing
+            the patient is about to tap: the checkboxes and estimate stay put. */}
+        <p
+          id="booking-reasons-limit-hint"
+          role="status"
+          className="mt-1.5 text-sm text-[#4B5563] empty:mt-0"
+        >
+          {isAtReasonLimit &&
+            `You can pick up to ${MAX_BOOKING_REASONS}. Untick one to choose another.`}
+        </p>
         {errors.reasons && (
           <p role="alert" className="mt-1.5 text-sm text-red-600">
             {errors.reasons}
@@ -663,5 +722,8 @@ function inputClass(hasError, showsHint = false) {
 // The read-only Age field, written out in full instead of appended onto
 // inputClass: it has its own fill and text colour, and a second bg- or text-
 // class on the same field would clash with inputClass's (see publicStyles.js).
+// The field is disabled; iPhone Safari fades disabled text through opacity
+// and -webkit-text-fill-color, so both are set back to keep the age readable.
+// The placeholder would inherit that fill colour, so it gets its own back.
 const readOnlyInputClass =
-  "w-full cursor-not-allowed rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] px-3.5 py-2.5 text-base text-[#4B5563] placeholder-[#6B7280] outline-none";
+  "w-full cursor-not-allowed rounded-lg border border-[#D1D5DB] bg-[#F9FAFB] px-3.5 py-2.5 text-base text-[#4B5563] placeholder-[#6B7280] outline-none disabled:opacity-100 [-webkit-text-fill-color:#4B5563] placeholder:[-webkit-text-fill-color:#6B7280]";
