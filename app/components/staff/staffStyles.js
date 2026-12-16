@@ -36,6 +36,16 @@ export const tableHeaderCellClass =
   "px-4 py-3 text-left text-sm font-medium text-gray-500 bg-gray-50 border-b border-gray-200";
 export const tableCellClass = "px-4 py-3";
 
+// Every row of the two paged tables (data, loading/empty message and blank
+// filler rows) is one fixed height and one line, so filler rows match real
+// rows and a short last page keeps the size of a 10-row page. A table row's
+// height only works as a minimum, so this must be taller than the tallest
+// row: the Patient Records Archive row is 57px (32px button + 24px cell
+// padding + the 1px line between rows, which the table counts inside the
+// row), 69px on touch (44px button). 60px / 72px leave room for rounding at
+// browser zoom levels. Taller content added to a column later must raise it.
+export const pagedTableRowClass = "h-15 pointer-coarse:h-18 whitespace-nowrap";
+
 // Small icon buttons in a table row (edit, view, archive...).
 export const rowActionButtonClass =
   "inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 p-1.5 rounded text-gray-500 cursor-pointer hover:text-[#00685F] hover:bg-[#F0FDFA] focus-visible:outline-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed disabled:opacity-50";

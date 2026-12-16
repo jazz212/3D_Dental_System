@@ -16,9 +16,11 @@ import {
 } from "@/lib/patients";
 import { formatStoredAge } from "@/lib/age";
 import Pagination from "./Pagination";
+import TableFillerRows from "./TableFillerRows";
 import {
   fieldClass,
   labelClass,
+  pagedTableRowClass,
   panelClass,
   primaryButtonClass,
   rowActionButtonClass,
@@ -376,7 +378,9 @@ export default function PatientRecords() {
         <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[720px] border-collapse">
             <thead>
-              <tr>
+              {/* One line, like the body rows: a header that wraps on a short
+                  page would make the table taller and move the paging bar. */}
+              <tr className="whitespace-nowrap">
                 {PATIENT_COLUMNS.map((column) => (
                   <th key={column} className={tableHeaderCellClass}>
                     {column}
@@ -393,13 +397,13 @@ export default function PatientRecords() {
               }`}
             >
               {loading && patients.length === 0 ? (
-                <tr>
+                <tr className={pagedTableRowClass}>
                   <td colSpan={6} className={`${tableCellClass} text-center text-gray-500`}>
                     Loading patients...
                   </td>
                 </tr>
               ) : patients.length === 0 ? (
-                <tr>
+                <tr className={pagedTableRowClass}>
                   <td colSpan={6} className={`${tableCellClass} text-center text-gray-500`}>
                     {noPatientsMessage}
                   </td>
@@ -415,7 +419,7 @@ export default function PatientRecords() {
                     <tr
                       key={patient.id}
                       onClick={() => router.push(`/dashboard/patient-records/${patient.id}`)}
-                      className={`cursor-pointer hover:bg-gray-50 transition duration-300 ease-smooth starting:opacity-0 motion-reduce:transition-none ${
+                      className={`${pagedTableRowClass} cursor-pointer hover:bg-gray-50 transition duration-300 ease-smooth starting:opacity-0 motion-reduce:transition-none ${
                         isArchived ? "text-gray-400" : ""
                       }`}
                     >
@@ -423,19 +427,24 @@ export default function PatientRecords() {
                         {patient.patient_id}
                       </td>
                       <td className={`${tableCellClass} font-medium`}>
-                        <Link
-                          href={`/dashboard/patient-records/${patient.id}`}
-                          // The link already navigates; stop the row from doing it again.
-                          onClick={(event) => event.stopPropagation()}
-                          className="rounded hover:text-[#00685F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F]"
-                        >
-                          {patient.full_name}
-                        </Link>
-                        {isArchived && (
-                          <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                            Archived
-                          </span>
-                        )}
+                        {/* A long name is cut with "…" (hover shows all) so the
+                            Archive button stays on screen; the Archived tag always shows. */}
+                        <div className="flex items-center">
+                          <Link
+                            href={`/dashboard/patient-records/${patient.id}`}
+                            // The link already navigates; stop the row from doing it again.
+                            onClick={(event) => event.stopPropagation()}
+                            title={patient.full_name}
+                            className="max-w-[15rem] truncate rounded hover:text-[#00685F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00685F]"
+                          >
+                            {patient.full_name}
+                          </Link>
+                          {isArchived && (
+                            <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                              Archived
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className={`${tableCellClass} tabular-nums`}>
                         {formatStoredAge(patient.date_of_birth, patient.age) || "—"}
@@ -451,6 +460,12 @@ export default function PatientRecords() {
                   );
                 })
               )}
+              {/* The loading or empty message counts as one row. */}
+              <TableFillerRows
+                rowsShown={patients.length === 0 ? 1 : patients.length}
+                pageSize={patientsPerPage}
+                columnCount={6}
+              />
             </tbody>
           </table>
         </div>

@@ -47,7 +47,9 @@ import EditAppointmentPopup from "./EditAppointmentPopup";
 import TreatmentRecordPopup from "./TreatmentRecordPopup";
 import UpcomingVisits from "./UpcomingVisits";
 import Pagination from "./Pagination";
+import TableFillerRows from "./TableFillerRows";
 import {
+  pagedTableRowClass,
   panelClass,
   primaryButtonClass,
   rowActionButtonClass,
@@ -768,7 +770,9 @@ export default function Dashboard() {
         <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[720px] border-collapse">
             <thead>
-              <tr>
+              {/* One line, like the body rows: a header that wraps on a short
+                  page would make the table taller and move the paging bar. */}
+              <tr className="whitespace-nowrap">
                 {APPOINTMENT_COLUMNS.map((column) => (
                   <th key={column} className={tableHeaderCellClass}>
                     {column}
@@ -778,23 +782,29 @@ export default function Dashboard() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {loading ? (
-                <tr>
+                <tr className={pagedTableRowClass}>
                   <td colSpan={6} className={`${tableCellClass} text-center text-gray-500`}>
                     Loading appointments...
                   </td>
                 </tr>
               ) : appointments.length === 0 ? (
-                <tr>
+                <tr className={pagedTableRowClass}>
                   <td colSpan={6} className={`${tableCellClass} text-center text-gray-500`}>
                     {emptyTableMessage(timeframe, statusFilter)}
                   </td>
                 </tr>
               ) : (
                 appointments.map((appt) => (
-                  <tr key={appt.id} className="hover:bg-gray-50">
+                  <tr key={appt.id} className={`${pagedTableRowClass} hover:bg-gray-50`}>
                     <td className={`${tableCellClass} font-medium`}>
-                      {appt.patient_name}
-                      {renderWalkInTag(appt)}
+                      {/* A long name is cut with "…" (hover shows all) so the
+                          row actions stay on screen; the Walk-in tag always shows. */}
+                      <div className="flex items-center">
+                        <span className="max-w-[15rem] truncate" title={appt.patient_name}>
+                          {appt.patient_name}
+                        </span>
+                        {renderWalkInTag(appt)}
+                      </div>
                     </td>
                     <td className={`${tableCellClass} tabular-nums whitespace-nowrap`}>
                       {renderAppointmentDate(appt)}
@@ -813,6 +823,12 @@ export default function Dashboard() {
                   </tr>
                 ))
               )}
+              {/* While loading, or with nothing found, one message row shows. */}
+              <TableFillerRows
+                rowsShown={loading || appointments.length === 0 ? 1 : appointments.length}
+                pageSize={appointmentsPerPage}
+                columnCount={6}
+              />
             </tbody>
           </table>
         </div>
