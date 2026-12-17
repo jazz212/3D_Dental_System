@@ -2,8 +2,9 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { useIsBrowser } from "@/lib/useIsBrowser";
 import { dentists } from "./DentistList";
-import { focusRingClass, sectionHeadingClass } from "./publicStyles";
+import { focusRingClass, homeSectionTitleClass } from "./publicStyles";
 
 // The home page's dentists on a teal band across the full width, one at a
 // time (the user's sketch, 2026-12-16): a big photo on the left and the name
@@ -20,7 +21,12 @@ import { focusRingClass, sectionHeadingClass } from "./publicStyles";
 //   shown, and the name comes in word by word.
 // - It starts the first time the band scrolls into view, so the first
 //   dentist's zoom and words play where people can see them. Before that
-//   the first dentist is shown still.
+//   the browser holds the first dentist at the entrance's first frame
+//   (photo zoomed in, name hidden), so the entrance starts without a jump.
+//   Showing it still at normal size, as before, made the photo jump to
+//   zoomed in and the name blink out when the band reached half way
+//   (2026-12-16). The server still draws it in full, so it shows even if
+//   JavaScript never runs.
 // - Moving content that runs for more than 5 seconds must be stoppable
 //   (WCAG 2.2.2), so a Pause button stops it: the slide, the tooth's drift
 //   and the photo's zoom. The next slide also waits while the pointer is on
@@ -30,9 +36,8 @@ import { focusRingClass, sectionHeadingClass } from "./publicStyles";
 // - It slides even when the phone or computer asks for "reduce motion" (the
 //   user's choice, 2026-12-16): the slide is the point of the band, and the
 //   Pause button is the way to stop it. The flair moves anyway too. The page
-//   entrance (globals.css) and the home page's quote and taglines
-//   (Landing.js) also play anyway; the rest of the site still follows that
-//   setting.
+//   entrance (globals.css) and the home page's taglines (Landing.js) also
+//   play anyway; the rest of the site still follows that setting.
 // - Screen readers get a plain list with each name once; the moving band,
 //   tooth included, is hidden from them, so they never hear the dentist
 //   sliding away.
@@ -47,6 +52,7 @@ export default function DentistStrip({ headingId }) {
   // false on the server too, so the first page the browser draws matches
   // the server's.
   const [hasEnteredView, setHasEnteredView] = useState(false);
+  const isBrowser = useIsBrowser();
   const bandRef = useRef(null);
 
   const isHeld = isPausedByButton || isPointerOver || hasKeyboardFocus;
@@ -108,8 +114,12 @@ export default function DentistStrip({ headingId }) {
       onBlur={() => setHasKeyboardFocus(false)}
       className="pt-16 pb-16 lg:pt-24 lg:pb-24"
     >
+      {/* The same big heading as the home page's other sections (Landing.js),
+          so this one reads as their equal, not a step below. It has no small
+          label over it: "Our dentists" over "Meet the dentists" said the same
+          thing twice (the user, 2026-12-16). */}
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
-        <h2 id={headingId} className={sectionHeadingClass}>
+        <h2 id={headingId} className={homeSectionTitleClass}>
           Our dentists
         </h2>
         <button
@@ -121,7 +131,13 @@ export default function DentistStrip({ headingId }) {
           <span className="sr-only"> the moving list of dentists</span>
         </button>
       </div>
-      <MovingDentists slide={slide} hasEnteredView={hasEnteredView} playState={playState} bandRef={bandRef} />
+      <MovingDentists
+        slide={slide}
+        isBrowser={isBrowser}
+        hasEnteredView={hasEnteredView}
+        playState={playState}
+        bandRef={bandRef}
+      />
     </section>
   );
 }
@@ -150,7 +166,7 @@ const tealBandClass =
 //   them in.
 // - The dentists come after the tooth in the page, so they are drawn on
 //   top of it.
-function MovingDentists({ slide, hasEnteredView, playState, bandRef }) {
+function MovingDentists({ slide, isBrowser, hasEnteredView, playState, bandRef }) {
   return (
     <>
       <ul className="sr-only">
@@ -176,7 +192,7 @@ function MovingDentists({ slide, hasEnteredView, playState, bandRef }) {
               <DentistRow
                 name={name}
                 photoSrc={photoSrc}
-                animateEntrance={hasEnteredView && index === slide.current}
+                entrance={entranceOf(index, slide.current, isBrowser, hasEnteredView)}
                 playState={playState}
               />
             </div>
@@ -199,25 +215,51 @@ function slideClass(index, slide) {
   return "invisible";
 }
 
-// One dentist: the photo, then the name in light Oswald, like the page
-// titles, to echo the thin "ToothPeak" in the logo.
+// Which part of its entrance one dentist shows right now (see DentistRow):
+// - "playing": the dentist in view, once the band has come into view.
+// - "waiting": the dentist in view, in the browser, before the band has come
+//   into view: held at the entrance's first frame.
+// - "still": every other dentist, and the server's first draw: shown in full.
+function entranceOf(index, currentIndex, isBrowser, hasEnteredView) {
+  if (index !== currentIndex || !isBrowser) {
+    return "still";
+  }
+  return hasEnteredView ? "playing" : "waiting";
+}
+
+// The classes for each entrance state. "waiting" is exactly the first frame
+// of the animations in globals.css (photo at 1.14, each word 28px lower and
+// see-through), so switching to "playing" moves nothing at that moment.
+const photoEntranceClasses = {
+  still: "",
+  waiting: "scale-[1.14]",
+  playing: "animate-dentist-zoom",
+};
+const wordEntranceClasses = {
+  still: "",
+  waiting: "translate-y-7 opacity-0",
+  playing: "animate-dentist-word",
+};
+
+// One dentist: the photo, then the name in the heading font at its regular
+// weight, big and calm on the teal.
 // - alt="": the name is right beside the photo, so a screen reader would
 //   only hear it twice.
 // - The band is below the photo header, so the photos load lazily
 //   (next/image's default), when the band comes near.
-// - animateEntrance: true while this dentist is the one in view (after the
-//   band has come into view). The photo then zooms out slowly inside its
-//   rounded frame, which cuts off the zoomed-in edges, and the name's words
-//   rise in one after another, 80ms apart, starting 300ms in, while the
-//   slide is still settling. The classes come off when the dentist slides
-//   away and back on when it is in view again, so every slide-in plays
-//   them anew.
+// - entrance ("still", "waiting" or "playing", see entranceOf): while
+//   "playing" the photo zooms out slowly inside its rounded frame, which
+//   cuts off the zoomed-in edges, and the name's words rise in one after
+//   another, 80ms apart, starting 300ms in, while the slide is still
+//   settling. "waiting" holds both at their first frame. The classes come
+//   off when the dentist slides away and back on when it is in view again,
+//   so every slide-in plays them anew.
 // - Each word is inline-block, because a transform doesn't move a plain
 //   inline word. The spaces stay outside the words, so a long name still
 //   wraps between them.
 // - Only the zoom gets playState: it lasts longer than 5 seconds, so Pause
 //   must stop it. The word rise is over in about 1.2 seconds.
-function DentistRow({ name, photoSrc, animateEntrance, playState }) {
+function DentistRow({ name, photoSrc, entrance, playState }) {
   return (
     <div className="mx-auto flex max-w-7xl items-center gap-5 px-5 sm:gap-10 sm:px-8">
       <div className="h-36 w-36 shrink-0 overflow-hidden rounded-lg sm:h-56 sm:w-56 lg:h-72 lg:w-72">
@@ -227,16 +269,16 @@ function DentistRow({ name, photoSrc, animateEntrance, playState }) {
           width={640}
           height={640}
           sizes="(min-width: 1024px) 288px, (min-width: 640px) 224px, 144px"
-          className={`h-full w-full ${animateEntrance ? "animate-dentist-zoom" : ""}`}
+          className={`h-full w-full ${photoEntranceClasses[entrance]}`}
           style={{ animationPlayState: playState }}
         />
       </div>
-      <p className="font-heading text-2xl font-light text-balance text-white sm:text-4xl lg:text-5xl">
+      <p className="font-heading text-2xl font-normal tracking-[-0.01em] text-balance text-white sm:text-4xl lg:text-5xl">
         {name.split(" ").map((word, wordIndex) => (
           <Fragment key={wordIndex}>
             {wordIndex > 0 && " "}
             <span
-              className={`inline-block ${animateEntrance ? "animate-dentist-word" : ""}`}
+              className={`inline-block ${wordEntranceClasses[entrance]}`}
               style={{ animationDelay: `${300 + wordIndex * 80}ms` }}
             >
               {word}

@@ -16,22 +16,34 @@ export const focusRingOnPhotoClass =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 // Section headings (What we treat, Your dentists) and the smaller headings
-// in the side column (Find us, Clinic hours). Headings use Oswald
-// (`font-heading`), the logo-like face; 700 is its heaviest weight. No
-// negative letter spacing: Oswald is already narrow.
+// in the side column (Find us, Clinic hours). Headings use Instrument Sans
+// (`font-heading`) at semibold (600) rather than bold: with a plain
+// sans-serif, bold headings looked heavy next to the body text
+// (2026-12-16). Big headings get a little tighter letter spacing.
 // The section heading's type and its colour are kept apart like the side
 // heading's below, so the white variant on Services' X-rays photo shares the
 // same type and only swaps the colour, with no second colour class to clash.
-const sectionHeadingTypeClass = "font-heading text-[1.75rem] leading-tight font-bold lg:text-4xl";
+const sectionHeadingTypeClass =
+  "font-heading text-[1.75rem] leading-tight font-semibold tracking-[-0.01em] lg:text-4xl";
 export const sectionHeadingClass = sectionHeadingTypeClass + " text-[#111827]";
 export const sectionHeadingOnPhotoClass = sectionHeadingTypeClass + " text-white";
 
 // The side heading's type and its colour are kept apart, so the white
 // variant on the photo header (the "Open now" / "Closed now" box) shares the
 // same type and only swaps the colour, with no second colour class to clash.
-const sideHeadingTypeClass = "font-heading text-xl font-bold";
+const sideHeadingTypeClass = "font-heading text-xl font-semibold";
 export const sideHeadingClass = sideHeadingTypeClass + " text-[#111827]";
 export const sideHeadingOnPhotoClass = sideHeadingTypeClass + " text-white";
+
+// The home page's sections under the photo (2026-12-16): the small teal
+// "About us" label over the about statement (Landing.js), and the big
+// headings of the care section (Landing.js) and "Our dentists"
+// (DentistStrip.js), one step above sectionHeadingClass. The label is plain
+// teal text, not a pill: the user has found pills AI-looking before
+// (2026-12-13).
+export const homeSectionLabelClass = "text-[15px] font-bold text-[#00685F]";
+export const homeSectionTitleClass =
+  "font-heading text-[2rem] leading-[1.15] font-semibold tracking-[-0.02em] text-balance text-[#111827] sm:text-[2.25rem] lg:text-[2.75rem]";
 
 // A teal text link with an arrow (Get directions, All services and X-rays).
 // The underline is always there but transparent, so it appears on hover
@@ -66,13 +78,14 @@ export const outlineButtonClass =
   buttonBaseClass + " border border-[#D1D5DB] bg-white text-[#00685F] hover:bg-[#F0FDFA] disabled:hover:bg-white";
 
 // The big page title on every restyled public page and the plain intro line
-// under it. The title is light Oswald (300) rather than bold, to echo the
-// thin "ToothPeak" in the logo (the user's choice, 2026-12-11). Type and
-// colour are kept apart: home, About & Location and Services show their
-// title and intro in white on the photo header (the ...OnPhoto classes);
-// the booking page keeps the dark ones on white.
+// under it. The title is Instrument Sans at medium (500) with slightly
+// tighter letter spacing, as big clinic headlines usually are (2026-12-16;
+// it was light Oswald). Type and colour are kept apart: home, About &
+// Location and Services show their title and intro in white on the photo
+// header (the ...OnPhoto classes); the booking page keeps the dark ones on
+// white.
 const pageTitleTypeClass =
-  "font-heading text-[2.5rem] leading-[1.05] font-light text-balance sm:text-5xl lg:text-[3.5rem] xl:text-[4rem]";
+  "font-heading text-[2.5rem] leading-[1.05] font-medium tracking-[-0.02em] text-balance sm:text-5xl lg:text-[3.5rem] xl:text-[4rem]";
 export const pageTitleClass = pageTitleTypeClass + " text-[#111827]";
 export const pageTitleOnPhotoClass = pageTitleTypeClass + " text-white";
 

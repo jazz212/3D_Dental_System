@@ -1,4 +1,4 @@
-import { Atkinson_Hyperlegible_Next, Oswald } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, Instrument_Sans } from "next/font/google";
 import PublicHeader from "@/app/components/public/PublicHeader";
 import Footer from "@/app/components/public/Footer";
 
@@ -19,13 +19,14 @@ const atkinsonFont = Atkinson_Hyperlegible_Next({
   adjustFontFallback: false,
 });
 
-// The headings' typeface: the closest free match to the "ToothPeak" lettering
-// in the logo (the logo was AI-generated, so it has no real font behind it).
-// Only for headings: it is narrow, which makes small text such as buttons
-// and links harder to read, so those keep Atkinson. Variable font (200–700).
-const oswaldFont = Oswald({
+// The headings' typeface: Instrument Sans, a plain, even sans-serif, because
+// the teammate found the earlier Oswald (narrow, poster-like) not clean or
+// professional enough for a clinic (2026-12-16). Headings only; body text,
+// buttons and links keep Atkinson for its easy-to-tell-apart letters.
+// Variable font (400–700).
+const instrumentFont = Instrument_Sans({
   subsets: ["latin"],
-  variable: "--font-oswald",
+  variable: "--font-instrument",
   display: "swap",
 });
 
@@ -36,7 +37,7 @@ const oswaldFont = Oswald({
 export default function PublicLayout({ children }) {
   return (
     <div
-      className={`${atkinsonFont.variable} ${oswaldFont.variable} font-body flex min-h-screen flex-col bg-white text-[#111827] selection:bg-[#00685F] selection:text-white`}
+      className={`${atkinsonFont.variable} ${instrumentFont.variable} font-body flex min-h-screen flex-col bg-white text-[#111827] selection:bg-[#00685F] selection:text-white`}
     >
       <PublicHeader />
       <main className="flex-1">{children}</main>

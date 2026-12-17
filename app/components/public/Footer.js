@@ -29,7 +29,7 @@ const footerPageLinkClass = footerLinkBaseClass + " text-[#374151] hover:text-[#
 // The ways to reach the clinic stand out in teal, like the rest of the site's actions.
 const footerContactLinkClass = footerLinkBaseClass + " font-bold text-[#00685F] hover:text-[#004D45]";
 
-const footerHeadingClass = "font-heading text-lg font-bold text-[#111827]";
+const footerHeadingClass = "font-heading text-lg font-semibold text-[#111827]";
 const footerTextClass = "mt-2 text-[15px] text-[#4B5563]";
 
 // Every public page ends with the clinic's essentials (where, when, how to

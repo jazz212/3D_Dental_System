@@ -110,59 +110,53 @@
     }
   }
 
-  /* The home page's dentists' quote and taglines (Landing.js, 2026-12-16,
-     replaced the quote cards): each part rises 24px and fades in, then the
-     teal marker sweeps in from the left behind its marked words. Once, the
-     first time at least half of the part is on screen. Longer than the
-     usual 150-300ms, like the dentists band: a reveal, not a reaction to a
-     click. It plays even with "reduce motion" (the user's choice, like the
-     band and the page entrance).
-     The rise has no fill mode: it starts the moment Landing.js puts the
-     class on, and until then Landing.js keeps the part hidden with
-     opacity-0. The sweep waits 450ms for the rise, so it needs "both": it
-     keeps the marker empty while it waits (the marked words are white, so
-     they are then white on white, unseen). Its height, 82%, is the same as
-     in .marker-highlight below. Use as the `animate-rise-in` and
-     `animate-marker-sweep` classes. */
-  --animate-rise-in: rise-in 700ms var(--ease-smooth);
-  @keyframes rise-in {
+  /* The home page's middle text (About us and the care points, Landing.js,
+     the user's request, 2026-12-17), once, the first time it scrolls into
+     view. Text comes into focus: it rises 16px, fades in and goes from
+     slightly blurred to sharp, so it reads as settling rather than sliding.
+     The blur stays small (6px) so it never looks smeared. "both" keeps a
+     part hidden while it waits for its delay (set per part in Landing.js).
+     It plays even with "reduce motion", like the rest of the home page's
+     entrances (the user's choice, 2026-12-16). Use as the
+     `animate-text-focus-in` class. */
+  --animate-text-focus-in: text-focus-in 800ms var(--ease-smooth) both;
+  @keyframes text-focus-in {
     from {
-      transform: translateY(24px);
+      transform: translateY(16px);
       opacity: 0;
+      filter: blur(6px);
     }
     to {
       transform: translateY(0);
       opacity: 1;
+      filter: blur(0);
     }
   }
-  --animate-marker-sweep: marker-sweep 650ms var(--ease-smooth) 450ms both;
-  @keyframes marker-sweep {
+  /* The About us statement's grey second sentence fades in after the dark
+     first one, so the first lands first. Only a fade: the sentence is a
+     plain inline span that wraps with the first one, and a transform does
+     not move inline text. Use as the `animate-text-fade-in` class. */
+  --animate-text-fade-in: text-fade-in 900ms var(--ease-smooth) both;
+  @keyframes text-fade-in {
     from {
-      background-size: 0% 82%;
+      opacity: 0;
     }
     to {
-      background-size: 100% 82%;
+      opacity: 1;
     }
   }
-}
-
-/* The teal marker behind the marked words of the home page's dentists'
-   quote and taglines (Landing.js), like a marker pen. A background image
-   rather than a background colour, because only an image's size can grow
-   from nothing to full width for the sweep (animate-marker-sweep); both
-   ends of it are the same teal, so it reads as a flat colour, not a
-   gradient. 82% of the line's height, a little below the middle: Oswald
-   leaves a lot of room above its letters, so a full-height strip would sit
-   high above the words. "clone" gives each line of wrapped words its own
-   strip and padding. White on the teal is about 6.7:1. */
-.marker-highlight {
-  background-image: linear-gradient(#00685f, #00685f);
-  background-repeat: no-repeat;
-  background-position: 0 75%;
-  background-size: 100% 82%;
-  padding: 0 0.15em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  /* The thin line above each care point draws itself from left to right as
+     its point comes in. scaleX instead of width, so the layout never
+     moves. Use as the `animate-line-draw` class. */
+  --animate-line-draw: line-draw 900ms var(--ease-smooth) both;
+  @keyframes line-draw {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
 }
 
 /* Plain zeros on the public site. Atkinson Hyperlegible Next only has a
@@ -186,11 +180,11 @@
 /* The public site's typeface, Atkinson Hyperlegible Next, as the
    `font-body` class. The variable is set by next/font in
    app/(public)/layout.js, so it only takes effect on public pages; the
-   dashboard keeps the system font. `font-heading` is Oswald, the
-   logo-like face the public headings use (same layout.js). */
+   dashboard keeps the system font. `font-heading` is Instrument Sans, the
+   plain sans-serif the public headings use (same layout.js). */
 @theme inline {
   --font-body: "Plain Zero", var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-oswald), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* The rest of a public page comes in after its photo header: each top-level

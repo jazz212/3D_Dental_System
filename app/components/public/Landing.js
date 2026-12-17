@@ -1,26 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { describeTodayStatus, hasAnyOpenDay } from "@/lib/clinicHours";
 import { useClinicHours } from "@/lib/useClinicHours";
+import { useIsBrowser } from "@/lib/useIsBrowser";
+import { HappyEmojiIcon, MessageTextIcon, PeopleIcon, ShieldTickIcon } from "./CareIcons";
 import DentistStrip from "./DentistStrip";
 import { ClinicMap } from "./FindUs";
 import PhotoHeader from "./PhotoHeader";
 import {
+  homeSectionLabelClass,
+  homeSectionTitleClass,
   pageIntroOnPhotoClass,
   primaryButtonOnPhotoClass,
   sideHeadingOnPhotoClass,
 } from "./publicStyles";
 
-// The home page answers what a patient comes for, in plain rows instead of
-// a grid of cards: who we are and how to ask for a visit, whether the clinic
-// is open and where it is (on the photo header), then why the dentists
-// built the clinic, four taglines in big type, and the dentists. White with
-// one teal,
-// like the staff dashboard (DESIGN.md, decided 2026-12-09).
+// The home page answers what a patient comes for: who we are and how to ask
+// for a visit, whether the clinic is open and where it is (on the photo
+// header), then a short "about us", how we care for you, and the dentists.
+// White with one teal, like the staff dashboard (DESIGN.md, decided
+// 2026-12-09).
 
 export default function Landing() {
   const { weekHours, hoursFailed } = useClinicHours();
@@ -47,14 +50,13 @@ export default function Landing() {
         <HeroIntro />
       </PhotoHeader>
 
-      {/* Under the photo (the user's order, 2026-12-16): the dentists' quote
-          on why they built the clinic, then taglines instead of the earlier
-          joke sayings, then the dentists on a teal band. The "Our clinic"
-          photos were taken off again at the user's request. The treatments,
-          address and hours were taken off home, because they have their own
-          pages (Services, About & Location). */}
-      <FounderQuote />
-      <Taglines />
+      {/* Under the photo, the sections of a usual clinic home page (the
+          teammate's reference, 2026-12-16; they replaced the taglines), then
+          the dentists on a teal band. A services section was tried here and
+          taken off again at the user's request: the treatments are on
+          Services, and the full address and hours on About & Location. */}
+      <AboutStatement />
+      <CarePoints />
       <DentistStrip headingId="home-dentists" />
     </>
   );
@@ -100,52 +102,53 @@ function HeroIntro() {
   );
 }
 
-/// The dentists' own words on why they started the clinic, with one phrase
-// on the teal marker. A DRAFT written for them (the user's pick,
-// 2026-12-16): it is shown as their quote, so they must approve or replace
-// the words before the site goes live. Their names are written out here
-// rather than taken from the dentists list (DentistList.js), because the
-// quote is theirs: a dentist who joins later didn't say it.
-const founderQuote = {
-  before: "“We wanted a clinic in Tagaytay where kids and adults ",
-  highlighted: "feel at ease in the chair",
-  after: ", where every step is explained before we start, and where families can keep coming back for years.”",
-  by: "Dr. Feliza Joy C. Taroy, DMD, and Dr. Justin Louis F. Valerio, DMD",
-};
+// The home page's sections under the photo follow the usual order of a
+// clinic's home page (the teammate's reference picture, 2026-12-16): who we
+// are, how we care for you, then the dentists. Each one goes from big to
+// small, so the eye knows where to start: a big heading
+// (homeSectionTitleClass), then a grey lead line or the content, smaller
+// again (sectionLeadClass). The words are drafts for the clinic to confirm;
+// they promise only what the site already says.
+const sectionLeadClass = "text-lg leading-relaxed text-pretty text-[#4B5563]";
 
-// Short marketing lines in the clinic's voice (the user asked for taglines
-// like "reach the peak of your smile", 2026-12-16), each split so the second
-// part gets the teal marker. They are not quotes, so no quotation marks.
-// They only promise what the site already says: kids and adults, braces,
-// Tagaytay.
-const taglines = [
-  { lead: "Reach the peak", highlighted: "of your smile." },
-  { lead: "Tagaytay has the view.", highlighted: "We’ll take care of the smile." },
-  { lead: "From baby teeth", highlighted: "to braces." },
-  { lead: "One clinic", highlighted: "for the whole family." },
+// How the clinic cares for patients: four short points, each with an
+// Iconsax icon (CareIcons.js) that matches its words.
+const carePoints = [
+  {
+    Icon: MessageTextIcon,
+    title: "Every step explained",
+    text: "We tell you what we are going to do before we start, and answer your questions along the way.",
+  },
+  {
+    Icon: HappyEmojiIcon,
+    title: "Gentle with kids",
+    text: "Young patients get time to settle in, so their first visits feel safe and familiar.",
+  },
+  {
+    Icon: ShieldTickIcon,
+    title: "Clean and careful",
+    text: "Every room and instrument is cleaned and made ready for each patient.",
+  },
+  {
+    Icon: PeopleIcon,
+    title: "Care for the whole family",
+    text: "Kids and adults are treated here, so your family's care can stay in one place.",
+  },
 ];
 
-// True only in the browser once React has taken over the page. While React
-// takes over the server's page it is false, so the browser's first draw
-// matches the server's; on a page opened from a link inside the site it is
-// true at once. useEntranceOnView uses it to hide a part only in the browser.
-// Same pattern as the booking form's calendar (AppointmentForm.js).
-const subscribeToNothing = () => () => {};
-function useIsBrowser() {
-  return useSyncExternalStore(subscribeToNothing, () => true, () => false);
-}
-
-// Plays a part's entrance once, the first time at least half of it is on
-// screen: the part rises in, then its teal marker sweeps in from the left
-// behind the white words (globals.css). Shared by the dentists' quote and
-// each tagline; each watches itself, because on a phone they come into view
-// at different times. Returns the ref to put on the part, and the classes
-// for the part (revealClass) and for its marker (markerClass).
+// The middle text's entrance (About us and the care points, the user's
+// request, 2026-12-17: the text looked static). Each part plays once, the
+// first time at least half of it is on screen. Returns the ref to put on the
+// part and its entrance state, one of:
+// - "still": on the server and the browser's first draw: shown in full, so
+//   the text shows even if JavaScript never runs.
+// - "waiting": in the browser, before the part comes into view: hidden at
+//   the animation's first frame (see the *EntranceClasses below), so
+//   switching to "playing" moves nothing at that moment.
+// - "playing": the part has come into view and plays its animation.
+// Same states as the dentists band (entranceOf in DentistStrip.js).
 function useEntranceOnView() {
   const isBrowser = useIsBrowser();
-  // False until the part has been at least half on screen once. It starts
-  // false on the server too, so the first page the browser draws matches
-  // the server's.
   const [hasEnteredView, setHasEnteredView] = useState(false);
   const ref = useRef(null);
 
@@ -153,8 +156,8 @@ function useEntranceOnView() {
     const observer = new IntersectionObserver(
       ([entry]) => {
         // The ratio, not isIntersecting: the first report comes at once and
-        // says "intersecting" for even a sliver of the part at the bottom of
-        // the screen, where nobody would see it play.
+        // says "intersecting" for even a sliver at the bottom of the screen,
+        // where nobody would see it play.
         if (entry.intersectionRatio >= 0.5) {
           setHasEnteredView(true);
           observer.disconnect();
@@ -166,111 +169,140 @@ function useEntranceOnView() {
     return () => observer.disconnect();
   }, []);
 
-  return { ref, ...entranceClasses(isBrowser, hasEnteredView) };
-}
-
-// Which look a part and its marker have right now. The server and the
-// browser's first draw get no classes, so everything shows, markers and
-// all, even if JavaScript never runs. Then the browser keeps a part
-// see-through until it comes into view (opacity-0, not invisible: screen
-// readers still read it), and then plays its rise and its marker's sweep.
-// A part already on screen when the page opens (a tall window) plays at
-// once.
-function entranceClasses(isBrowser, hasEnteredView) {
   if (!isBrowser) {
-    return { revealClass: "", markerClass: "" };
+    return { ref, entrance: "still" };
   }
-  if (!hasEnteredView) {
-    return { revealClass: "opacity-0", markerClass: "" };
-  }
-  return { revealClass: "animate-rise-in", markerClass: "animate-marker-sweep" };
+  return { ref, entrance: hasEnteredView ? "playing" : "waiting" };
 }
 
-// Why the dentists built the clinic, first under the photo header, in their
-// words: light Oswald a size below the taglines, so the two don't compete,
-// with their names under it. A figure, so the names belong to the quote.
-// - No visible heading in the design (the names say whose words these are),
-//   so a heading only screen readers hear names the section.
-function FounderQuote() {
-  const { ref, revealClass, markerClass } = useEntranceOnView();
+// The classes for each entrance state (see useEntranceOnView); the
+// animations are in globals.css.
+const textEntranceClasses = {
+  still: "",
+  waiting: "opacity-0",
+  playing: "animate-text-focus-in",
+};
+const fadeEntranceClasses = {
+  still: "",
+  waiting: "opacity-0",
+  playing: "animate-text-fade-in",
+};
+const lineEntranceClasses = {
+  still: "",
+  waiting: "scale-x-0",
+  playing: "animate-line-draw",
+};
+
+// Who we are, centred, in one big statement: its first sentence in dark grey
+// and the second in a lighter grey (about 4.8:1, still readable), so the
+// first lands first. "About us" is the heading here, as a small teal label,
+// because the statement is a sentence rather than a title. It is plain text:
+// a link here, and a button under the statement before it, were both taken
+// off at the user's request (2026-12-16).
+// - Entrance (useEntranceOnView): the label, then the statement come into
+//   focus, and the grey sentence fades in last, about when the first one has
+//   settled, so it is read second.
+function AboutStatement() {
+  const { ref, entrance } = useEntranceOnView();
 
   return (
-    <section aria-labelledby="home-why">
-      <div className="mx-auto max-w-7xl px-5 pt-14 sm:px-8 sm:pt-16 lg:pt-24">
-        <h2 id="home-why" className="sr-only">
-          Why we built ToothPeak
-        </h2>
-        <figure ref={ref} className={`max-w-5xl ${revealClass}`}>
-          <blockquote className="font-heading text-[1.75rem] leading-[1.3] font-light text-pretty text-[#111827] sm:text-4xl lg:text-5xl">
-            <p>
-              {founderQuote.before}
-              <span className={`marker-highlight text-white ${markerClass}`}>{founderQuote.highlighted}</span>
-              {founderQuote.after}
-            </p>
-          </blockquote>
-          <figcaption className="mt-6 text-[17px] text-[#4B5563]">{founderQuote.by}</figcaption>
-        </figure>
-      </div>
-    </section>
-  );
-}
-
-// The four taglines at once, in big light Oswald straight on the white
-// page, with no cards (the user found cards plain, with too much empty
-// space around them, 2026-12-16): the words themselves fill the width. From
-// lg two columns, 48px apart: the grid fills them left, right, left, right,
-// so 1 and 3 sit on the left and 2 and 4 on the right, right-aligned and set
-// 80px lower (Tagline), so they zigzag 1, 2, 3, 4 without one row each,
-// which left half the width empty beside these short lines. Below lg one
-// column, all on the left.
-// - No visible heading in the design, so a heading only screen readers
-//   hear names the section, like the page's other sections.
-// - lg:pb-20 makes room under the grid for the lowered right ones: moving
-//   a line with top doesn't make the grid taller. No other bottom padding:
-//   the dentists band right under it starts with its own space, and the
-//   two together made too big a gap.
-function Taglines() {
-  return (
-    <section aria-labelledby="home-taglines">
-      <div className="mx-auto max-w-7xl px-5 pt-16 sm:px-8 lg:pt-24">
-        <h2 id="home-taglines" className="sr-only">
-          What we stand for
-        </h2>
-        <div className="grid grid-cols-1 gap-10 sm:gap-12 lg:grid-cols-2 lg:gap-x-12 lg:gap-y-14 lg:pb-20">
-          {taglines.map((tagline, index) => (
-            <Tagline key={tagline.lead} tagline={tagline} side={index % 2 === 0 ? "left" : "right"} />
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// One tagline: the lead in dark grey, and under it the second part in white
-// on the teal marker, so the line lands there. side ("left" or "right") is
-// the column it sits in from lg. The marker is a plain inline span, so in a
-// narrow column the words wrap like any text and each line gets its own
-// teal strip.
-// - 3rem on lg, where a column is only about 450px wide, and 3.75rem from xl.
-// - lg:relative lg:top-20 lowers a right one 80px from lg: a position
-//   offset, not a translate class, so it can't mix with the rise's
-//   transform.
-function Tagline({ tagline, side }) {
-  const { ref, revealClass, markerClass } = useEntranceOnView();
-  const sideClass = side === "right" ? "lg:relative lg:top-20 lg:text-right" : "";
-
-  return (
-    <div
+    <section
       ref={ref}
-      className={`font-heading text-[2rem] leading-[1.2] font-light text-balance text-[#111827] sm:text-5xl xl:text-[3.75rem] ${sideClass} ${revealClass}`}
+      aria-labelledby="home-about"
+      className="mx-auto max-w-7xl px-5 py-20 text-center sm:px-8 lg:py-28"
     >
-      <p>{tagline.lead}</p>
-      <p className="mt-1 leading-[1.3]">
-        <span className={`marker-highlight text-white ${markerClass}`}>{tagline.highlighted}</span>
+      <h2 id="home-about" className={`${homeSectionLabelClass} ${textEntranceClasses[entrance]}`}>
+        About us
+      </h2>
+      <p
+        className={`mx-auto mt-4 max-w-4xl font-heading text-[1.75rem] leading-[1.25] font-medium tracking-[-0.02em] text-balance text-[#111827] sm:text-[2.25rem] lg:text-[2.75rem] ${textEntranceClasses[entrance]}`}
+        style={{ animationDelay: "120ms" }}
+      >
+        Good dental care should feel calm, clear and close to home.{" "}
+        <span className={`text-[#6B7280] ${fadeEntranceClasses[entrance]}`} style={{ animationDelay: "650ms" }}>
+          We treat kids and adults in Tagaytay City, from routine cleanings to braces and dentures.
+        </span>
       </p>
-    </div>
+    </section>
   );
 }
+
+// How we care for you: the heading first, then the four points under it, so
+// people know what the points are about before they read them. The heading
+// and its lead line are centred like the About us statement right above: a
+// left-aligned heading under a centred one looked off (the user,
+// 2026-12-17). The points stay left-aligned, as short text reads best. The points
+// sit straight on the white page, with a teal icon and a thin grey line
+// above each, not in boxes: the earlier solid teal boxes were the heaviest
+// thing on the page, read like a template, and took a lot of scrolling on a
+// phone (the user agreed to lighten them, 2026-12-17). Four in a row from
+// lg, two from sm, one on a phone. It has no small "How we care for you"
+// label over the heading: the user took that line off (2026-12-16).
+// - It sits on a full-width pale mint band (the public site's light teal,
+//   used for hovers and today's hours) so it clearly starts where the About
+//   us statement ends: on plain white, the two big centred blocks of text
+//   read as one (the user, 2026-12-17). The About us section got matching
+//   space under it for the same reason. The lines above the points are a
+//   faint teal so they still show on the mint.
+// - Entrance (useEntranceOnView): the heading, then its lead line come into
+//   focus. The points watch themselves (CarePoint), because on a phone they
+//   come into view one at a time.
+function CarePoints() {
+  const { ref, entrance } = useEntranceOnView();
+
+  return (
+    <section aria-labelledby="home-care" className="bg-[#F0FDFA]">
+      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-24">
+        <div ref={ref}>
+          <h2 id="home-care" className={`${homeSectionTitleClass} text-center ${textEntranceClasses[entrance]}`}>
+            A visit that puts you at ease
+          </h2>
+          <p
+            className={`${sectionLeadClass} mx-auto mt-4 max-w-[36em] text-center text-balance ${textEntranceClasses[entrance]}`}
+            style={{ animationDelay: "120ms" }}
+          >
+            Whether it is your child&apos;s first check-up or your own cleaning, this is what you can expect from every
+            visit.
+          </p>
+        </div>
+        <ul className="mt-10 grid grid-cols-1 gap-x-10 gap-y-8 sm:grid-cols-2 lg:mt-12 lg:grid-cols-4">
+          {carePoints.map((carePoint, index) => (
+            <CarePoint key={carePoint.title} carePoint={carePoint} index={index} />
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+// One care point: its thin line draws itself from the left, and the icon,
+// title and text come into focus just behind it. On a wide screen all four
+// come into view together, so each starts 90ms after the one before
+// (index), left to right; at most 270ms, so the last never feels late.
+// - The line is its own element instead of a border, because only an
+//   element can be scaled to draw it in. origin-left makes it grow from the
+//   left edge.
+function CarePoint({ carePoint, index }) {
+  const { ref, entrance } = useEntranceOnView();
+  const { Icon, title, text } = carePoint;
+  const delayMs = index * 90;
+
+  return (
+    <li ref={ref} className="relative pt-6">
+      <span
+        aria-hidden="true"
+        className={`absolute inset-x-0 top-0 h-px origin-left bg-[#00685F]/20 ${lineEntranceClasses[entrance]}`}
+        style={{ animationDelay: `${delayMs}ms` }}
+      />
+      <div className={textEntranceClasses[entrance]} style={{ animationDelay: `${delayMs + 150}ms` }}>
+        <Icon className="h-8 w-8 text-[#00685F]" />
+        <h3 className="mt-4 font-heading text-xl font-semibold text-[#111827]">{title}</h3>
+        <p className="mt-2 text-base leading-relaxed text-[#4B5563]">{text}</p>
+      </div>
+    </li>
+  );
+}
+
 
 // Answers "can I go now?", in a dark see-through box on the photo header. A
 // neutral line while the hours load; hidden when they can't be read, so a
