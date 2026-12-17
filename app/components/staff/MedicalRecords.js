@@ -14,6 +14,7 @@ import { buildPatientTimeline } from "@/lib/patientTimeline";
 import AddAppointmentPopup from "./AddAppointmentPopup";
 import AppointmentDetailsPopup from "./AppointmentDetailsPopup";
 import EditAppointmentPopup from "./EditAppointmentPopup";
+import EditPatientPopup from "./EditPatientPopup";
 import PatientImagingGallery, { ImageLightbox, ImageThumbnail } from "./PatientImagingGallery";
 import { PrintableConsent } from "./PatientConsent";
 import {
@@ -96,6 +97,12 @@ export default function MedicalRecords({ patientId, savedToExisting = false }) {
     setLoadAttempt((previous) => previous + 1);
   };
 
+  // The save already returns the updated row, so only the patient part is
+  // replaced and the rest of the record doesn't load again.
+  const handlePatientUpdated = (updatedPatient) => {
+    setRecord((previous) => ({ ...previous, patient: updatedPatient }));
+  };
+
   return (
     <div className="bg-white w-full p-4 pt-2 pb-8">
       <Link
@@ -147,13 +154,15 @@ export default function MedicalRecords({ patientId, savedToExisting = false }) {
         </div>
       )}
 
-      {loadState === "ready" && <PatientRecordView record={record} />}
+      {loadState === "ready" && (
+        <PatientRecordView record={record} onPatientUpdated={handlePatientUpdated} />
+      )}
     </div>
   );
 }
 
 /* ---------- The loaded record ---------- */
-function PatientRecordView({ record }) {
+function PatientRecordView({ record, onPatientUpdated }) {
   const { patient, medicalHistory, examinations } = record;
   const [appointments, setAppointments] = useState([]);
   const [appointmentsState, setAppointmentsState] = useState("loading"); // loading | ready | error
@@ -165,6 +174,7 @@ function PatientRecordView({ record }) {
   const [imagesState, setImagesState] = useState("loading"); // loading | ready | error
   const [imagesRefreshKey, setImagesRefreshKey] = useState(0);
   const [isBooking, setIsBooking] = useState(false);
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [activeTab, setActiveTab] = useState("visits"); // visits | details | images
   const [appointmentToView, setAppointmentToView] = useState(null);
   const [appointmentToEdit, setAppointmentToEdit] = useState(null);
@@ -283,7 +293,7 @@ function PatientRecordView({ record }) {
             )}
             {activeTab === "details" && (
               <div className="flex flex-col gap-4">
-                <PersonalDetails patient={patient} />
+                <PersonalDetails patient={patient} onEdit={() => setIsEditingDetails(true)} />
                 <DentalHistory medicalHistory={medicalHistory} />
               </div>
             )}
@@ -304,6 +314,13 @@ function PatientRecordView({ record }) {
           onClose={() => setIsBooking(false)}
           onAppointmentAdded={refreshVisits}
           initialPatient={patient}
+        />
+      )}
+      {isEditingDetails && (
+        <EditPatientPopup
+          patient={patient}
+          onClose={() => setIsEditingDetails(false)}
+          onSaved={onPatientUpdated}
         />
       )}
       {appointmentToView && (
@@ -1148,9 +1165,21 @@ function formatEmailForWrapping(email) {
   );
 }
 
-function PersonalDetails({ patient }) {
+function PersonalDetails({ patient, onEdit }) {
+  // An archived patient must be restored before their details can change.
+  const editButton = patient.archived_at ? null : (
+    <button
+      type="button"
+      onClick={onEdit}
+      aria-label="Edit patient details"
+      className={`${secondaryButtonClass} shrink-0 text-sm`}
+    >
+      Edit
+    </button>
+  );
+
   return (
-    <Panel title="Personal and Contact">
+    <Panel title="Personal and Contact" action={editButton}>
       <DetailGrid
         rows={[
           ["Mobile / phone", <PhoneLink key="phone" number={patient.contact_number} />],
@@ -1171,14 +1200,26 @@ function PersonalDetails({ patient }) {
 // A flat staff panel (DESIGN.md: 1px border, 8px corners, 20px padding, no
 // shadow). Headings carry no icon: the words are enough, and an icon on every
 // heading is decoration. isContainer lets children size to the panel (@xl).
-// title is optional, for a panel a tab already names.
-function Panel({ title, subtitle, isContainer = false, children }) {
+// title is optional, for a panel a tab already names. action is an optional
+// button on the right of the heading.
+function Panel({ title, subtitle, action = null, isContainer = false, children }) {
+  const heading = (
+    <>
+      {title && <h2 className="text-lg font-bold text-gray-900">{title}</h2>}
+      {subtitle && <p className="mt-0.5 text-sm text-gray-600">{subtitle}</p>}
+    </>
+  );
+
   return (
     <section className={`${panelClass} p-5 ${isContainer ? "@container" : ""}`}>
-      <div className="mb-4">
-        {title && <h2 className="text-lg font-bold text-gray-900">{title}</h2>}
-        {subtitle && <p className="mt-0.5 text-sm text-gray-600">{subtitle}</p>}
-      </div>
+      {action ? (
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <div className="min-w-0">{heading}</div>
+          {action}
+        </div>
+      ) : (
+        <div className="mb-4">{heading}</div>
+      )}
       {children}
     </section>
   );

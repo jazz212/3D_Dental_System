@@ -19,7 +19,7 @@ import TreatmentRecordPopup from "./TreatmentRecordPopup";
 import { isPhoneNumberFormatError, PHONE_NUMBER_HINT, phoneNumberProblem } from "@/lib/phoneNumber";
 import { createDiagnosticTest, isDiagnosticsEmpty } from "@/lib/diagnosticTests";
 import { createPatientConsent } from "@/lib/patientConsents";
-import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
+import { birthDateProblem, formatAge, isFutureDate } from "@/lib/age";
 import { getLocalDateString } from "@/lib/appointmentTimes";
 import { emptySelectClass, fieldClass, primaryButtonClass, selectOptionClass } from "./staffStyles";
 import DiagnosticTests, { createEmptyDiagnostics } from "./DiagnosticTests";
@@ -247,21 +247,9 @@ export default function AddPatient({ patientId: newPatientId, visitId = null }) 
     }
     // Age is always worked out from the birth date, so every patient needs
     // one. This also stops a walk-in whose booking had no birth date.
-    if (!profile.birthDate) {
-      setError("Enter the patient's birth date.");
-      return;
-    }
-    if (!isValidDate(profile.birthDate)) {
-      setError("Enter a valid birth date.");
-      return;
-    }
-    if (isFutureDate(profile.birthDate)) {
-      setError("Birth date can't be in the future.");
-      return;
-    }
-    // Same 0-120 range the database accepts for age.
-    if (ageInYears(profile.birthDate) > 120) {
-      setError("Check the birth date.");
+    const birthProblem = birthDateProblem(profile.birthDate);
+    if (birthProblem) {
+      setError(birthProblem);
       return;
     }
     const phoneProblem = phoneNumberProblem(profile.contactNumber);
