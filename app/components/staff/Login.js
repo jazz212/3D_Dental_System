@@ -54,21 +54,27 @@ export default function Login() {
         onSubmit={handleLogin}
         className="flex flex-col gap-2 bg-white border border-gray-300 border-t-4 border-t-[#00685F] rounded-lg p-6 sm:p-8 w-full max-w-96 mt-4"
       >
-        <label htmlFor="login-email" className="text-sm text-gray-600 items-center">
+        <label
+          htmlFor="login-email"
+          className="text-sm text-gray-600 items-center"
+        >
           Email or Staff ID
         </label>
         <input
           id="login-email"
           type="email"
           autoComplete="username"
-          placeholder="user@toothpeaked.com"
+          placeholder="user@toothpeak.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={handleEmailKeyDown}
           className="w-full border border-gray-300 rounded-lg px-4 py-2 outline-none focus:border-[#00685F]"
         />
         <div className="flex justify-between mt-4">
-          <label htmlFor="login-password" className="text-sm text-gray-600 items-center">
+          <label
+            htmlFor="login-password"
+            className="text-sm text-gray-600 items-center"
+          >
             Password
           </label>
         </div>
@@ -83,7 +89,10 @@ export default function Login() {
           className="w-full border border-gray-300 rounded-lg px-4 py-2 outline-none focus:border-[#00685F]"
         />
         {errorMsg && (
-          <p role="alert" className="text-sm text-red-600 text-center animate-pulse ">
+          <p
+            role="alert"
+            className="text-sm text-red-600 text-center animate-pulse "
+          >
             {errorMsg}
           </p>
         )}
@@ -94,7 +103,6 @@ export default function Login() {
         >
           {signingIn ? "Signing in..." : "Secure Login"}
         </button>
-
       </form>
     </div>
   );
