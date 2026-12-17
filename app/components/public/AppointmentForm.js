@@ -8,6 +8,7 @@ import { fetchBookedSlots, submitAppointmentRequest } from "@/lib/appointmentReq
 import {
   TIME_WINDOWS,
   groupBookedSlots,
+  hasNoTimesLeft,
   isDateClosedAllDay,
   isDateFullyBooked,
   monthDateRange,
@@ -24,7 +25,6 @@ import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
 import {
   getClinicDateString,
   getClinicMinutesNow,
-  getLocalDateString,
   timeToMinutes,
 } from "@/lib/appointmentTimes";
 import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
@@ -75,6 +75,14 @@ const initialForm = {
   website: "",
 };
 
+// The date's opening hours for the time windows, or null while the hours are
+// still loading or on a closed day (which has its own message).
+function openHoursOn(weekHours, date) {
+  if (!weekHours) return null;
+  const hours = hoursForDate(weekHours, date);
+  return hours.isOpen ? hours : null;
+}
+
 // Why a preferred date can't be requested, or null when it's fine. Compared
 // with the clinic's date (Asia/Manila), whatever zone the visitor's device is
 // set to, so the form agrees with the database.
@@ -99,8 +107,11 @@ function preferredDateProblem(date, weekHours, bookedByDate) {
   if (isDateClosedAllDay(date, bookedByDate)) {
     return "The clinic is closed on that date. Choose another date.";
   }
-  if (isDateFullyBooked(date, bookedByDate, new Date())) {
+  if (isDateFullyBooked(date, bookedByDate, new Date(), hours)) {
     return "That date is fully booked. Choose another date.";
+  }
+  if (hasNoTimesLeft(date, bookedByDate, new Date(), hours)) {
+    return "There are no booking times left on that date. Choose another date.";
   }
   return null;
 }
@@ -119,8 +130,12 @@ function calendarDayProblem(date, weekHours, bookedByDate) {
   }
   // A day off the dentist set looks like a weekly closed day, not "Full".
   if (isDateClosedAllDay(date, bookedByDate)) return { reason: "clinic closed", shortLabel: null };
-  if (isDateFullyBooked(date, bookedByDate, new Date())) {
+  const openHours = openHoursOn(weekHours, date);
+  if (isDateFullyBooked(date, bookedByDate, new Date(), openHours)) {
     return { reason: "fully booked", shortLabel: "Full" };
+  }
+  if (hasNoTimesLeft(date, bookedByDate, new Date(), openHours)) {
+    return { reason: "no booking times left", shortLabel: null };
   }
   return null;
 }
@@ -191,7 +206,7 @@ export default function AppointmentForm() {
   // here rather than stored, so it also applies when bookings load after
   // the window was picked.
   const statusOfWindow = form.preferredDate
-    ? windowStatuses(form.preferredDate, bookedByDate, new Date())
+    ? windowStatuses(form.preferredDate, bookedByDate, new Date(), openHoursOn(weekHours, form.preferredDate))
     : null;
   const preferredTime =
     form.preferredTime && statusOfWindow && statusOfWindow[form.preferredTime] !== "open"
@@ -369,7 +384,7 @@ export default function AppointmentForm() {
             // No future dates: the picker greys them out. Set when it opens,
             // in the browser, for the same UTC reason as the preferred date.
             onFocus={(e) => {
-              e.target.max = getLocalDateString(new Date());
+              e.target.max = getClinicDateString();
             }}
             value={form.dateOfBirth}
             onChange={(e) => {
@@ -403,7 +418,7 @@ export default function AppointmentForm() {
               onSelect={(date) => {
                 // A window that is taken on the new date goes back to the
                 // placeholder.
-                const newStatuses = windowStatuses(date, bookedByDate, new Date());
+                const newStatuses = windowStatuses(date, bookedByDate, new Date(), openHoursOn(weekHours, date));
                 setForm((f) => ({
                   ...f,
                   preferredDate: date,
@@ -460,6 +475,8 @@ export default function AppointmentForm() {
                   database refuses both too. Open windows are set back to
                   normal text (the list inherits the box's grey hint colour);
                   unavailable ones keep the grey. */}
+              {/* "Not available", not "Fully booked": a part-day clinic closure
+                  blocks a window too, and can't be told from bookings here. */}
               {TIME_WINDOWS.map((timeWindow) => {
                 const windowStatus = statusOfWindow?.[timeWindow.label] ?? "open";
                 return (
@@ -469,7 +486,9 @@ export default function AppointmentForm() {
                     disabled={windowStatus !== "open"}
                     className={windowStatus === "open" ? "text-[#111827]" : undefined}
                   >
-                    {windowStatus === "booked" ? `${timeWindow.label} - Fully booked` : timeWindow.label}
+                    {windowStatus === "booked" || windowStatus === "closed"
+                      ? `${timeWindow.label} - Not available`
+                      : timeWindow.label}
                   </option>
                 );
               })}

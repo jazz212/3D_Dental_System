@@ -46,10 +46,11 @@ const COLUMNS = [
 const emptyRow = () => ({
   id: crypto.randomUUID(),
   toothNumber: "",
-  // Dropdown columns start on their first choice, since they have no blank option
-  mobility: "Grade 0",
+  // Dropdowns start on "Not tested": a starting grade or result would be
+  // saved as a finding nobody made.
+  mobility: "",
   palpation: "",
-  percussion: "Positive",
+  percussion: "",
   hotTest: "",
   coldTest: "",
 });
@@ -130,6 +131,8 @@ function DiagnosticTable({ table, index, canRemove, onRemoveTable, onRowChange, 
                         aria-label={`${col.label}, row ${i + 1}`}
                         onChange={(e) => onRowChange(table.id, row.id, col.key, e.target.value)}
                       >
+                        {/* A real choice, so a wrong pick can be undone. */}
+                        <option value="">Not tested</option>
                         {col.options.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}

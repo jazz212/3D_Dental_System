@@ -14,7 +14,7 @@ import {
   SERVICE_OPTIONS,
 } from "@/lib/appointments";
 import {
-  getLocalDateString,
+  getClinicDateString,
   isStartSlotTaken,
   isEndSlotTaken,
   toSlotValue,
@@ -29,7 +29,7 @@ export default function EditAppointment({ onClose, onSave, appointment }) {
   // Past dates are greyed out, except that an appointment already in the past
   // may keep its own date (e.g. fixing a typo in its notes). It still can't be
   // moved to another past date.
-  const todayString = getLocalDateString(new Date());
+  const todayString = getClinicDateString();
   const savedDate = appointment?.appointment_date || todayString;
   const earliestDate = savedDate < todayString ? savedDate : todayString;
   const [formData, setFormData] = useState({

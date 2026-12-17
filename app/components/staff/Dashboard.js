@@ -34,7 +34,9 @@ import {
   fetchPendingRequests,
   translateRequestError,
 } from "@/lib/appointmentRequests";
-import { formatTime, getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
+import { formatTime, getClinicMinutesNow, timeToMinutes } from "@/lib/appointmentTimes";
+import { fetchUpcomingClosures } from "@/lib/clinicClosures";
+import { useClinicToday } from "@/lib/useClinicToday";
 import { isPatientArchived } from "@/lib/patients";
 import AddAppointmentPopup from "./AddAppointmentPopup";
 import AddWalkInPopup from "./AddWalkInPopup";
@@ -96,7 +98,8 @@ const ACTION_MENU_MIN_LEFT = 208 + 8;
 
 export default function Dashboard() {
   const router = useRouter();
-  const today = new Date().toLocaleDateString("en-US", {
+  const todayString = useClinicToday();
+  const today = new Date(`${todayString}T00:00`).toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -127,6 +130,7 @@ export default function Dashboard() {
   const actionMenuRef = useRef(null);
   const [upcomingVisits, setUpcomingVisits] = useState([]);
   const [upcomingLoading, setUpcomingLoading] = useState(true);
+  const [upcomingClosures, setUpcomingClosures] = useState([]);
   const upcomingVisitsLimit = 30;
   const [pendingRequests, setPendingRequests] = useState([]);
   const [pendingLoading, setPendingLoading] = useState(true);
@@ -161,7 +165,6 @@ export default function Dashboard() {
   const [completedNotice, setCompletedNotice] = useState(null);
   // upcomingVisits holds only visits still going to happen (requested or
   // confirmed; see fetchUpcomingVisits), so today's are the ones expected.
-  const todayString = getLocalDateString(new Date());
   const todaysExpectedVisits = upcomingVisits.filter(
     (visit) => visit.appointment_date === todayString,
   ).length;
@@ -192,6 +195,9 @@ export default function Dashboard() {
   };
 
   const handleTimeframeChange = (value) => {
+    // The active tab is already shown. Nothing would reload, so "Loading"
+    // would never end.
+    if (value === timeframe) return;
     setLoading(true);
     setTimeframe(value);
     setCurrentPage(1);
@@ -457,7 +463,6 @@ export default function Dashboard() {
 
     const loadUpcomingVisits = async () => {
       try {
-        const todayString = getLocalDateString(new Date());
         const visits = await fetchUpcomingVisits(todayString, upcomingVisitsLimit);
         if (!ignore) setUpcomingVisits(visits);
       } catch {
@@ -471,7 +476,27 @@ export default function Dashboard() {
     return () => {
       ignore = true;
     };
-  }, [refreshKey]);
+  }, [todayString, refreshKey]);
+
+  // Separate from the visits: if the closures can't be loaded, the visits
+  // still show, only without their "Clinic closed" line.
+  useEffect(() => {
+    let ignore = false;
+
+    const loadUpcomingClosures = async () => {
+      try {
+        const closures = await fetchUpcomingClosures(todayString);
+        if (!ignore) setUpcomingClosures(closures);
+      } catch {
+        // Already logged in lib.
+      }
+    };
+
+    loadUpcomingClosures();
+    return () => {
+      ignore = true;
+    };
+  }, [todayString, refreshKey]);
 
   useEffect(() => {
     let ignore = false;
@@ -495,7 +520,8 @@ export default function Dashboard() {
     return () => {
       ignore = true;
     };
-  }, [refreshKey]);
+    // todayString: a page left open overnight also reloads the requests.
+  }, [todayString, refreshKey]);
 
   // Date and status look the same on the phone card and in the table row.
   const renderAppointmentDate = (appt) =>
@@ -625,6 +651,8 @@ export default function Dashboard() {
         <div id="upcoming-visits" className="flex lg:col-start-2 lg:row-start-1 lg:row-span-3">
           <UpcomingVisits
             visits={upcomingVisits}
+            closures={upcomingClosures}
+            todayString={todayString}
             loading={upcomingLoading}
             onSelectVisit={handleViewAppointment}
           />
@@ -637,13 +665,18 @@ export default function Dashboard() {
             loading={pendingLoading}
             error={pendingError}
             decliningId={decliningId}
+            refreshKey={refreshKey}
             onSchedule={setRequestToSchedule}
             onDecline={handleDeclineRequest}
           />
         </div>
 
         <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <CalendarView refreshKey={refreshKey} onAppointmentClick={handleViewAppointment} />
+          <CalendarView
+            refreshKey={refreshKey}
+            todayString={todayString}
+            onAppointmentClick={handleViewAppointment}
+          />
         </div>
       </div>
 
@@ -1062,15 +1095,13 @@ function formatTableDate(dateString, todayString) {
   });
 }
 
-// True once the visit's start time has passed (local clock, which is the
-// clinic's). The database checks the same rule for No Show.
+// True once the visit's start time has passed, by the clinic's clock. The
+// database checks the same rule for No Show.
 function hasVisitStarted(appointment, todayString) {
   if (appointment.appointment_date !== todayString) {
     return appointment.appointment_date < todayString;
   }
-  const now = new Date();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  return timeToMinutes(appointment.start_time) <= nowMinutes;
+  return timeToMinutes(appointment.start_time) <= getClinicMinutesNow();
 }
 
 // "Register patient" opens the patient form, filled in with what was typed at

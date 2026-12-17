@@ -67,12 +67,19 @@ export async function POST(req) {
 
     const { data: booking, error: bookingError } = await supabase
       .from("appointment_details")
-      .select("appointment_date, start_time, end_time, service")
+      .select("appointment_date, start_time, end_time, service, email")
       .eq("id", bookingId)
       .single();
     if (bookingError) {
       console.error(`Could not load booking ${bookingId}. Check the id and that the caller is signed-in staff:`, describeError(bookingError));
       return jsonResponse({ error: "Booking not found." }, 404);
+    }
+
+    // Confirming copies the request's email onto its booking, so a different
+    // one means the two ids don't belong together: sending would tell this
+    // patient about someone else's visit.
+    if ((booking.email || "").toLowerCase() !== request.requester_email.toLowerCase()) {
+      return jsonResponse({ error: "That booking isn't for this request." }, 409);
     }
 
     const email = buildConfirmationEmail(request.requester_full_name, booking);

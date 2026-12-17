@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 import { fetchOperatingHours, saveOperatingHours } from "@/lib/clinicSettings";
-import { formatTime } from "@/lib/appointmentTimes";
+import { formatTime, getClinicDateString } from "@/lib/appointmentTimes";
+import { dayNameOf } from "@/lib/clinicHours";
 
 const inputClass =
   "bg-[#F0FDFA] border border-gray-300 rounded-lg px-3 py-2 w-full outline-none focus:border-[#00685F] disabled:opacity-50";
@@ -300,7 +301,7 @@ export default function OperatingHoursEditor() {
 // showToday is off until real hours are saved: highlighting "Today" on
 // suggested hours would state an opening time the clinic never set.
 function HoursSummary({ hours, showToday }) {
-  const today = showToday ? DAY_NAMES_FROM_SUNDAY[new Date().getDay()] : null;
+  const today = showToday ? dayNameOf(getClinicDateString()) : null;
 
   return (
     <dl className="mt-4 flex flex-col gap-1">

@@ -11,7 +11,7 @@ import {
 import { findPatientsWithSameIdentity, updatePatientDetails } from "@/lib/patients";
 import { identityChanged, matchSummary } from "@/lib/patientDuplicates";
 import { birthDateProblem } from "@/lib/age";
-import { getLocalDateString } from "@/lib/appointmentTimes";
+import { getClinicDateString } from "@/lib/appointmentTimes";
 import { isPhoneNumberFormatError, PHONE_NUMBER_HINT, phoneNumberProblem } from "@/lib/phoneNumber";
 import { emailProblem } from "@/lib/emailAddress";
 
@@ -148,7 +148,7 @@ export default function EditPatientPopup({ patient, onClose, onSaved }) {
               // opens, like Add Patient, so a page left open overnight still
               // offers the right "today".
               onFocus={(event) => {
-                event.target.max = getLocalDateString(new Date());
+                event.target.max = getClinicDateString();
               }}
               value={details.birthDate}
               onChange={handleChange}

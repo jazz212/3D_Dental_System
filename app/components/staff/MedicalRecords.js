@@ -7,7 +7,7 @@ import { fetchPatientRecord } from "@/lib/patients";
 import { formatStoredAge } from "@/lib/age";
 import { dentitionOn } from "@/lib/dentition";
 import { fetchPatientAppointments } from "@/lib/appointments";
-import { formatTime, getClinicDateString, getLocalDateString } from "@/lib/appointmentTimes";
+import { formatTime, getClinicDateString } from "@/lib/appointmentTimes";
 import { fetchPatientImages } from "@/lib/patientImages";
 import { fetchConsentForPrint, fetchLatestConsent } from "@/lib/patientConsents";
 import { fetchDiagnosticTests } from "@/lib/diagnosticTests";
@@ -47,9 +47,11 @@ function toYesNo(answer) {
 
 function formatDate(dateOrTimestamp) {
   if (!dateOrTimestamp) return null;
+  // A timestamp is shown as the clinic's calendar day, like the timeline.
+  const dateString =
+    dateOrTimestamp.length === 10 ? dateOrTimestamp : getClinicDateString(new Date(dateOrTimestamp));
   // A bare "YYYY-MM-DD" is parsed as UTC; "T00:00" keeps it on the right day.
-  const value = dateOrTimestamp.length === 10 ? `${dateOrTimestamp}T00:00` : dateOrTimestamp;
-  return new Date(value).toLocaleDateString("en-PH", {
+  return new Date(`${dateString}T00:00`).toLocaleDateString("en-PH", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -279,7 +281,7 @@ function PatientRecordView({ record, onPatientUpdated }) {
     appointments,
     examinations,
     images,
-    getLocalDateString(new Date()),
+    getClinicDateString(),
     intakeExtras.diagnosticTests,
   );
   const tabs = [
@@ -701,8 +703,12 @@ function describeSmoking(medicalHistory) {
 // Allergies are in the same row as the other facts, without a red card
 // (the user found it heavy). A known allergy is still set apart in bold red,
 // and the "Allergies" label says what it is, so colour is not the only cue.
+// Typed details count even when "Yes" wasn't ticked: hiding them would tell the
+// dentist there is no allergy. A skipped question isn't a "No" either.
 function AllergyValue({ medicalHistory }) {
-  if (!medicalHistory.has_allergies) return "None reported";
+  if (!medicalHistory.has_allergies && !medicalHistory.allergy_details) {
+    return medicalHistory.has_allergies === false ? "None reported" : "Not answered";
+  }
   return (
     <span className="font-semibold text-red-700">
       {medicalHistory.allergy_details || "Yes (not specified)"}

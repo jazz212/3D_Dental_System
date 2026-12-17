@@ -15,7 +15,7 @@ import {
   SERVICE_OPTIONS,
 } from "@/lib/appointments";
 import {
-  getLocalDateString,
+  getClinicDateString,
   isStartSlotTaken,
   isEndSlotTaken,
   suggestEndTime,
@@ -32,7 +32,7 @@ import TimeSlotSelects from "./TimeSlotSelects";
 export default function NewAppointment({ onClose, onAppointmentAdded, initialPatient }) {
   // A booking is always for a visit still to come, so past dates are greyed
   // out in the picker (min) and refused on submit in case one is typed.
-  const todayString = getLocalDateString(new Date());
+  const todayString = getClinicDateString();
   const [formData, setFormData] = useState({
     patientId: initialPatient?.id || "",
     patientName: initialPatient?.full_name || "",

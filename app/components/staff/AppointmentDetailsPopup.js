@@ -1,18 +1,18 @@
 "use client";
-import { formatTime } from "@/lib/appointmentTimes";
+import { formatTime, getClinicDateString } from "@/lib/appointmentTimes";
 import { VISIT_TYPE_LABELS } from "@/lib/appointments";
 import Dialog, { dialogBodyClass, dialogFooterClass } from "./Dialog";
 import { secondaryButtonClass } from "./staffStyles";
 import PhoneLink from "./PhoneLink";
 
 // "T00:00" reads a bare "YYYY-MM-DD" as local time (alone it is parsed as
-// UTC). Only bare dates get it: created_at is a full timestamp, and adding
-// "T00:00" to that made "Invalid Date".
+// UTC). created_at is a full timestamp, so it is first turned into the
+// clinic's calendar day.
 function formatDate(dateString) {
   if (!dateString) return "";
   const options = { year: "numeric", month: "long", day: "numeric" };
-  const value = dateString.length === 10 ? `${dateString}T00:00` : dateString;
-  return new Date(value).toLocaleDateString(undefined, options);
+  const dayString = dateString.length === 10 ? dateString : getClinicDateString(new Date(dateString));
+  return new Date(`${dayString}T00:00`).toLocaleDateString(undefined, options);
 }
 
 export default function AppointmentDetailsPopup({ onClose, appointment }) {

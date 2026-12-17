@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Eraser, Printer } from "lucide-react";
 import DentistSelect from "./DentistSelect";
+import { getClinicDateString } from "@/lib/appointmentTimes";
 import {
   fieldClass,
   labelClass,
@@ -14,13 +15,6 @@ import {
 const CLINIC_NAME = "ToothPeak Dental Clinic";
 
 const INK_COLOR = "#1F2937";
-
-// Today as YYYY-MM-DD in local time, which is what <input type="date"> wants.
-const todayISO = () => {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
 
 // "2026-11-05" -> "November 5, 2026" for the printed form. Built from the
 // parts so the date is not shifted a day by time zones.
@@ -41,16 +35,16 @@ const formatDate = (iso) => {
 export const createEmptyConsent = (patientName = "") => ({
   patientName,
   patientSignature: "",
-  patientDate: todayISO(),
+  patientDate: getClinicDateString(),
   needsGuardian: false,
   guardianName: "",
   guardianRelationship: "",
   guardianSignature: "",
-  guardianDate: todayISO(),
+  guardianDate: getClinicDateString(),
   witnessName: "",
   witnessSignature: "",
   examinedBy: "",
-  examinedDate: todayISO(),
+  examinedDate: getClinicDateString(),
 });
 
 /* ---------- Drawing surface: stylus, finger or mouse ---------- */

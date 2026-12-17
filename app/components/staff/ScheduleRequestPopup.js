@@ -16,7 +16,7 @@ import {
   translateRequestError,
 } from "@/lib/appointmentRequests";
 import {
-  getLocalDateString,
+  getClinicDateString,
   isStartSlotTaken,
   isEndSlotTaken,
 } from "@/lib/appointmentTimes";
@@ -24,7 +24,7 @@ import { useClinicHours } from "@/lib/useClinicHours";
 import TimeSlotSelects from "./TimeSlotSelects";
 
 export default function ScheduleRequestPopup({ request, onClose, onRequestHandled }) {
-  const todayString = getLocalDateString(new Date());
+  const todayString = getClinicDateString();
   // A preferred date that has already passed can't be booked, so start blank.
   const [slot, setSlot] = useState({
     date: request.preferred_date >= todayString ? request.preferred_date : "",

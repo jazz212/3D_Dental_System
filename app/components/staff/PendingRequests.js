@@ -1,5 +1,6 @@
 "use client";
 import { formatStoredAge } from "@/lib/age";
+import DeclinedRequests from "./DeclinedRequests";
 
 export default function PendingRequests({
   requests,
@@ -7,6 +8,7 @@ export default function PendingRequests({
   error,
   actionError,
   decliningId,
+  refreshKey,
   onSchedule,
   onDecline,
 }) {
@@ -88,6 +90,8 @@ export default function PendingRequests({
           ))}
         </ul>
       )}
+
+      <DeclinedRequests refreshKey={refreshKey} />
     </div>
   );
 }

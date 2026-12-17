@@ -15,6 +15,14 @@ const TYPE_LABELS = {
   visits_tomorrow: { text: "Tomorrow's visits", className: "text-[#00685F]" },
 };
 
+// The database uses the type "cancelled" for a declined request too. Only a
+// cancelled booking has a booking_id, so that tells them apart.
+const DECLINED_LABEL = { text: "Declined", className: "text-red-700" };
+
+function isDeclinedRequest(notification) {
+  return notification.type === "cancelled" && !notification.booking_id && Boolean(notification.appointment_id);
+}
+
 // Where each type leads on the dashboard. "cancelled" opens the booking
 // itself instead (see openNotification).
 const TYPE_SECTIONS = {
@@ -32,7 +40,7 @@ function formatRelativeTime(timestamp, now) {
   if (hours < 24) return `${hours} hr ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return days === 1 ? "1 day ago" : `${days} days ago`;
-  return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(timestamp).toLocaleDateString(undefined, { timeZone: "Asia/Manila", month: "short", day: "numeric" });
 }
 
 // open / onOpenChange come from the Navbar, so only one header panel is
@@ -94,7 +102,10 @@ export default function NotificationBell({ open, onOpenChange, onOpenAppointment
       }
       return;
     }
-    const sectionId = TYPE_SECTIONS[notification.type];
+    // Declined requests are listed under Pending Requests.
+    const sectionId = isDeclinedRequest(notification)
+      ? "pending-requests"
+      : TYPE_SECTIONS[notification.type];
     if (sectionId) goToDashboardSection(sectionId);
   };
 
@@ -153,7 +164,9 @@ export default function NotificationBell({ open, onOpenChange, onOpenAppointment
             ) : (
               <ul className="divide-y divide-gray-100">
                 {notifications.map((notification) => {
-                  const typeLabel = TYPE_LABELS[notification.type];
+                  const typeLabel = isDeclinedRequest(notification)
+                    ? DECLINED_LABEL
+                    : TYPE_LABELS[notification.type];
                   const age =
                     notification.appointment &&
                     formatStoredAge(

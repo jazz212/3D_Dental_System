@@ -16,9 +16,11 @@ import {
 } from "@/lib/appointments";
 import {
   formatTime,
-  getLocalDateString,
+  getClinicDateString,
+  getClinicMinutesNow,
   suggestWalkInSlot,
 } from "@/lib/appointmentTimes";
+import { hasWholeDayClosure } from "@/lib/availability";
 import { slotOptionsForDate } from "@/lib/clinicHours";
 import { useClinicHours } from "@/lib/useClinicHours";
 import { phoneNumberProblem } from "@/lib/phoneNumber";
@@ -46,7 +48,7 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
 
-  const todayString = getLocalDateString(new Date());
+  const todayString = getClinicDateString();
 
   // Today's bookings, so the suggested slot skips taken times. Loaded once:
   // the pop-up is open for a moment, and the database still blocks overlaps.
@@ -72,7 +74,7 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
   // No time is suggested until a service is ticked: the duration depends on
   // it, and showing a time first reads as if a choice was already made.
   const now = new Date();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const nowMinutes = getClinicMinutesNow(now);
   const hasServices = formData.services.length > 0;
   const durationMinutes = estimateDurationMinutes(formData.services);
   // Today's slots from the clinic's opening hours (Settings).
@@ -89,9 +91,11 @@ export default function AddWalkInPopup({ onClose, onAppointmentAdded }) {
       ? "Loading the clinic's hours..."
       : !todaySlots.isOpen
         ? `The clinic is closed today (${todaySlots.dayName}). Book an appointment for another day instead.`
-        : todaySlots.startOptions.every((startSlot) => startSlot.isPast)
-          ? "The clinic has closed for today. Book an appointment for another day instead."
-          : "No free slot is left today for this visit. Book an appointment instead.";
+        : hasWholeDayClosure(bookedRanges)
+          ? "The clinic is closed all day today (Settings, Closures). Book an appointment for another day instead."
+          : todaySlots.startOptions.every((startSlot) => startSlot.isPast)
+            ? "The clinic has closed for today. Book an appointment for another day instead."
+            : "No free slot is left today for this visit. Book an appointment instead.";
 
   const handleChange = (e) => {
     const { name, value } = e.target;

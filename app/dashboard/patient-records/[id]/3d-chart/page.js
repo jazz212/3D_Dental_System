@@ -5,5 +5,7 @@ import DentalChart3D from "@/app/components/staff/DentalChart3D";
 // promise, so it's awaited here.
 export default async function DentalChart3DPage({ params }) {
   const { id } = await params;
-  return <DentalChart3D patientId={id} />;
+  // key: another patient gets a new chart, so a save still on its way for the
+  // last patient can't put their marks on this one's screen.
+  return <DentalChart3D key={id} patientId={id} />;
 }

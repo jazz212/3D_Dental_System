@@ -19,7 +19,7 @@ import {
   translateTreatmentError,
   updateTreatmentRecord,
 } from "@/lib/treatmentRecords";
-import { getLocalDateString } from "@/lib/appointmentTimes";
+import { getClinicDateString } from "@/lib/appointmentTimes";
 
 const NO_ERRORS = {
   date: false,
@@ -47,7 +47,7 @@ export default function TreatmentRecordPopup({ patientId, record, visit, onClose
   const isEditing = Boolean(record);
   const isFromChart = isEditing && Boolean(record.created_from_chart);
   const [formData, setFormData] = useState({
-    date: record?.procedure_date || visit?.appointment_date || getLocalDateString(new Date()),
+    date: record?.procedure_date || visit?.appointment_date || getClinicDateString(),
     procedure: record?.procedure || visit?.service || "",
     toothNumbers: formatToothNumbers(record?.tooth_numbers),
     dentist: record?.dentist || "",

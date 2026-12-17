@@ -18,9 +18,9 @@ import {
 import TreatmentRecordPopup from "./TreatmentRecordPopup";
 import { isPhoneNumberFormatError, PHONE_NUMBER_HINT, phoneNumberProblem } from "@/lib/phoneNumber";
 import { createDiagnosticTest, isDiagnosticsEmpty } from "@/lib/diagnosticTests";
-import { createPatientConsent } from "@/lib/patientConsents";
+import { createPatientConsent, hasOversizedSignature } from "@/lib/patientConsents";
 import { birthDateProblem, formatAge, isFutureDate } from "@/lib/age";
-import { getLocalDateString } from "@/lib/appointmentTimes";
+import { getClinicDateString } from "@/lib/appointmentTimes";
 import { emptySelectClass, fieldClass, primaryButtonClass, selectOptionClass } from "./staffStyles";
 import DiagnosticTests, { createEmptyDiagnostics } from "./DiagnosticTests";
 import PatientConsent, { createEmptyConsent } from "./PatientConsent";
@@ -108,6 +108,20 @@ const EMPTY_EXAM = {
   softDeposits: "",
   hardDeposits: "",
 };
+
+// null when the "sticks per day" answer can be saved; otherwise what to tell
+// staff. The database keeps it as a whole number and refuses anything else.
+const MAX_STICKS_PER_DAY = 200;
+
+function sticksPerDayProblem(text) {
+  const trimmed = text.trim();
+  if (trimmed === "") return null;
+  const sticks = Number(trimmed);
+  if (!Number.isInteger(sticks) || sticks < 0 || sticks > MAX_STICKS_PER_DAY) {
+    return `Sticks per day must be a whole number from 0 to ${MAX_STICKS_PER_DAY}.`;
+  }
+  return null;
+}
 
 // Step 1 didn't save (new patient or updating an existing one).
 function patientSaveErrorMessage(err) {
@@ -255,6 +269,11 @@ export default function AddPatient({ patientId: newPatientId, visitId = null }) 
     const phoneProblem = phoneNumberProblem(profile.contactNumber);
     if (phoneProblem) {
       setError(phoneProblem);
+      return;
+    }
+    const sticksProblem = sticksPerDayProblem(history.sticksPerDay);
+    if (sticksProblem) {
+      setError(sticksProblem);
       return;
     }
     setSaving(true);
@@ -406,6 +425,10 @@ export default function AddPatient({ patientId: newPatientId, visitId = null }) 
 
   // PatientConsent only calls this once the name, signature and date are filled.
   const handleSaveConsent = async (signedConsent) => {
+    if (hasOversizedSignature(signedConsent)) {
+      setError("A signature is too detailed to save. Clear it and sign again with fewer strokes.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -532,7 +555,7 @@ export default function AddPatient({ patientId: newPatientId, visitId = null }) 
                       // it opens, in the browser: the server runs in UTC, so
                       // early in the morning here its "today" is yesterday.
                       onFocus={(e) => {
-                        e.target.max = getLocalDateString(new Date());
+                        e.target.max = getClinicDateString();
                       }}
                       value={profile.birthDate}
                       onChange={handleProfileChange}

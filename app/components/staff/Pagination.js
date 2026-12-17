@@ -3,7 +3,10 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 // 32px with a mouse, 44px on touch screens (pointer-coarse).
 const pageButtonClass =
-  "flex min-w-8 h-8 pointer-coarse:min-w-11 pointer-coarse:h-11 items-center justify-center rounded-lg border border-gray-300 px-2 text-sm tabular-nums cursor-pointer enabled:hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed disabled:text-gray-300";
+  "flex min-w-8 h-8 pointer-coarse:min-w-11 pointer-coarse:h-11 items-center justify-center rounded-lg border border-gray-300 px-2 text-sm tabular-nums cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00685F] disabled:cursor-not-allowed disabled:text-gray-300";
+
+// Not on the current page's teal button, whose white number would vanish on it.
+const pageButtonHoverClass = "enabled:hover:bg-gray-50";
 
 // "Showing 11-20 of 34 patients" plus page buttons, shared by the
 // Dashboard and Patient Records tables. itemLabel names what is counted.
@@ -30,7 +33,7 @@ export default function Pagination({
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage === 1}
           aria-label="Previous page"
-          className={pageButtonClass}
+          className={`${pageButtonClass} ${pageButtonHoverClass}`}
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -48,10 +51,14 @@ export default function Pagination({
             <button
               key={pageNumber}
               type="button"
-              onClick={() => onPageChange(pageNumber)}
+              // The current page is already shown. Asking for it again would
+              // start the table's "Loading" with no new load to end it.
+              onClick={() => {
+                if (!isCurrent) onPageChange(pageNumber);
+              }}
               aria-current={isCurrent ? "page" : undefined}
               className={`${pageButtonClass} ${
-                isCurrent ? "border-[#00685F] bg-[#00685F] text-white" : ""
+                isCurrent ? "border-[#00685F] bg-[#00685F] text-white" : pageButtonHoverClass
               }`}
             >
               {pageNumber}
@@ -64,7 +71,7 @@ export default function Pagination({
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages}
           aria-label="Next page"
-          className={pageButtonClass}
+          className={`${pageButtonClass} ${pageButtonHoverClass}`}
         >
           <ChevronRight className="w-4 h-4" />
         </button>

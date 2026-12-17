@@ -1,5 +1,21 @@
 "use client";
-import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
+import { formatTime } from "@/lib/appointmentTimes";
+import { describeClosureTime } from "@/lib/clinicClosures";
+
+// "2026-12-31" -> "2027-01-01". Counted in UTC on the date's own parts, so
+// the device's time zone can't shift it.
+function nextDateString(dateString) {
+  const nextDay = new Date(`${dateString}T00:00:00Z`);
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  return nextDay.toISOString().slice(0, 10);
+}
+
+// "Clinic closed" or "Clinic closed 1:00 PM – 5:00 PM", so staff see that the
+// day's visits were booked before the closure and may need a call.
+function describeDayClosure(closure) {
+  const closureTime = describeClosureTime(closure);
+  return closureTime === "Whole day" ? "Clinic closed" : `Clinic closed ${closureTime}`;
+}
 
 function getDayLabel(dateString, todayString, tomorrowString) {
   if (dateString === todayString) return "Today";
@@ -27,12 +43,9 @@ function groupVisitsByDay(visits) {
   return days;
 }
 
-export default function UpcomingVisits({ visits, loading, onSelectVisit }) {
-  const now = new Date();
-  const todayString = getLocalDateString(now);
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  const tomorrowString = getLocalDateString(tomorrow);
+// todayString: the clinic's date. closures: clinic closures from today on.
+export default function UpcomingVisits({ visits, closures, todayString, loading, onSelectVisit }) {
+  const tomorrowString = nextDateString(todayString);
 
   const days = groupVisitsByDay(visits);
 
@@ -64,6 +77,13 @@ export default function UpcomingVisits({ visits, loading, onSelectVisit }) {
                   >
                     {getDayLabel(day.date, todayString, tomorrowString)}
                   </h3>
+                  {closures
+                    .filter((closure) => closure.closure_date === day.date)
+                    .map((closure) => (
+                      <p key={closure.id} className="mb-1 text-xs font-medium text-amber-800">
+                        {describeDayClosure(closure)}
+                      </p>
+                    ))}
 
                   <ol>
                     {day.visits.map((appt) => (
