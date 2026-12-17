@@ -39,9 +39,9 @@ import ConfirmModal from "./ConfirmModal";
 // Each date has its own chart; every mark and removal is saved at once to
 // the chart of the date shown (lib/dentalCharts.js), and so is the date's
 // visit note when staff press Save note.
-// Any staff member changes today's chart. A past date is read-only; a
-// dentist can correct it with "Edit this date" and a reason, which is saved
-// with each change. The database enforces the same rules.
+// Only a dentist changes charts; other staff see them read-only. A past date
+// is read-only for the dentist too, until "Edit this date" with a reason,
+// which is saved with each change. The database enforces the same rules.
 export default function DentalChart3D({ patientId }) {
   const [arch, setArch] = useState("upper"); // which arch the model shows
   // { classId, conditionId, pickerGroupId }: pickerGroupId is the picker
@@ -107,12 +107,15 @@ export default function DentalChart3D({ patientId }) {
   // the banner's "Edit this date" dialog; changing the date ends it.
   const [correction, setCorrection] = useState(null);
   const correctionReason = correction?.date === chartDate ? correction.reason : null;
-  const canEdit = chartDate >= today || correctionReason !== null;
+  // null while the signed-in account loads; then { isDentist, ... }. Until
+  // then the chart is read-only, so a click can't start a save that the
+  // database would refuse.
+  const staff = useCurrentStaff();
+  const isDentist = Boolean(staff?.isDentist);
+  const canEdit = isDentist && (chartDate >= today || correctionReason !== null);
   // A drawing chosen on an editable chart isn't usable on a read-only one
   // (another date, or after midnight), so the picker and model get none.
   const activeFinding = canEdit ? selectedFinding : null;
-  // null while the signed-in account loads; then { isDentist, ... }.
-  const staff = useCurrentStaff();
   // Bumped when the save queue empties, so the changes list loads the
   // changes just saved.
   const [changesRefreshCount, setChangesRefreshCount] = useState(0);
@@ -523,7 +526,7 @@ export default function DentalChart3D({ patientId }) {
     setRecentlyPlacedKeys((previous) => [...placedKeys, ...previous]);
     queueToothSave(toothNumber, nextToothFindings);
     return change === "combined"
-      ? { tone: "info", text: `Tooth ${toothNumber} now has ${describeFindings(nextToothFindings)}.` }
+      ? { tone: "info", text: `Tooth ${toothNumber} is now marked ${describeFindings(nextToothFindings)}.` }
       : null;
   };
 
@@ -796,7 +799,13 @@ export default function DentalChart3D({ patientId }) {
                 {saveFailures.length > 0 && (
                   <SaveFailureMessage failures={saveFailures} onDismiss={() => setSaveFailures([])} />
                 )}
-                {/* Today's chart needs no explaining. */}
+                {/* Today's chart only needs explaining to staff who can't
+                    change it. */}
+                {!isPastDate && staff !== null && !isDentist && (
+                  <p role="status" className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+                    You can view this chart. Only a dentist can change it.
+                  </p>
+                )}
                 {isPastDate && (
                   <ChartDateBanner
                     staff={staff}
