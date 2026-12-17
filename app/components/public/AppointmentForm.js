@@ -21,7 +21,12 @@ import {
   formatDuration,
 } from "@/lib/bookingReasons";
 import { ageInYears, formatAge, isFutureDate, isValidDate } from "@/lib/age";
-import { getLocalDateString, timeToMinutes } from "@/lib/appointmentTimes";
+import {
+  getClinicDateString,
+  getClinicMinutesNow,
+  getLocalDateString,
+  timeToMinutes,
+} from "@/lib/appointmentTimes";
 import { CLINIC_PHONE, CLINIC_PHONE_LINK } from "@/lib/clinicContact";
 import { mobileNumberProblem } from "@/lib/phoneNumber";
 import { describeOpenDays, hasAnyOpenDay, hoursForDate } from "@/lib/clinicHours";
@@ -31,9 +36,10 @@ import { useClinicHours } from "@/lib/useClinicHours";
 // field checks inside submit_appointment_request.
 const DATABASE_CHECK_FAILED = "P0001";
 
+// The clinic's clock (Asia/Manila), not the device's: a visitor whose device is
+// set to another zone must still see "closed for today" at the clinic's closing time.
 function minutesNow() {
-  const now = new Date();
-  return now.getHours() * 60 + now.getMinutes();
+  return getClinicMinutesNow();
 }
 
 // When no day is set as open (Settings -> Operating Hours), there are no open
@@ -70,14 +76,15 @@ const initialForm = {
 };
 
 // Why a preferred date can't be requested, or null when it's fine. Compared
-// with the visitor's own date, which is the clinic's (UTC+8) for patients.
+// with the clinic's date (Asia/Manila), whatever zone the visitor's device is
+// set to, so the form agrees with the database.
 // The open days and closing time come from the clinic's saved hours
 // (weekHours); while they're still loading only the past-date check runs,
 // and the database checks the rest when the request is sent. bookedByDate
 // (lib/availability.js) is null until the month's bookings have loaded.
 function preferredDateProblem(date, weekHours, bookedByDate) {
   if (!date) return "Choose a preferred date.";
-  const todayString = getLocalDateString(new Date());
+  const todayString = getClinicDateString();
   if (date < todayString) return "Choose today or a later date.";
   if (!weekHours) return null;
   if (!hasAnyOpenDay(weekHours)) return NO_OPEN_DAY_MESSAGE;
@@ -101,7 +108,7 @@ function preferredDateProblem(date, weekHours, bookedByDate) {
 // Why a day in the calendar is greyed out, or null when it can be chosen.
 // Short, because a screen reader says it after every such day.
 function calendarDayProblem(date, weekHours, bookedByDate) {
-  const todayString = getLocalDateString(new Date());
+  const todayString = getClinicDateString();
   if (date < todayString) return { reason: "past date", shortLabel: null };
   if (weekHours) {
     const hours = hoursForDate(weekHours, date);
@@ -142,7 +149,7 @@ export default function AppointmentForm() {
 
   // The calendar's month ("YYYY-MM"): this month until the visitor moves it.
   const isBrowser = useIsBrowser();
-  const thisMonth = isBrowser ? getLocalDateString(new Date()).slice(0, 7) : null;
+  const thisMonth = isBrowser ? getClinicDateString().slice(0, 7) : null;
   const [chosenMonth, setChosenMonth] = useState(null);
   const shownMonth = chosenMonth ?? thisMonth;
 

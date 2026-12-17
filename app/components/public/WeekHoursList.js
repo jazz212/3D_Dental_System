@@ -1,6 +1,6 @@
 import { CLINIC_CLOSED_DAYS, CLINIC_HOURS } from "@/lib/clinicContact";
 import { dayNameOf } from "@/lib/clinicHours";
-import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
+import { formatTime, getClinicDateString } from "@/lib/appointmentTimes";
 import { sideHeadingClass } from "./publicStyles";
 
 // The clinic's week of opening hours under a "Clinic hours" heading, on About
@@ -41,7 +41,9 @@ function WeekHoursRows({ weekHours, isLoading }) {
     );
   }
 
-  const todayName = dayNameOf(getLocalDateString(new Date()));
+  // The clinic's today (Asia/Manila), not the device's, so a visitor whose
+  // device is in another zone still sees the clinic's current day marked.
+  const todayName = dayNameOf(getClinicDateString());
   return (
     <ul className="text-[17px] tabular-nums">
       {DAYS_MONDAY_FIRST.map((dayName) => {
