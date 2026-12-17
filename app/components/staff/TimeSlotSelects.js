@@ -2,13 +2,15 @@
 import { emptySelectClass, fieldClass, labelClass, selectOptionClass } from "./staffStyles";
 import { closedDayMessage, slotOptionsForDate } from "@/lib/clinicHours";
 import { formatTime, isEndSlotTaken, isStartSlotTaken } from "@/lib/appointmentTimes";
+import { hasWholeDayClosure } from "@/lib/availability";
 
 // The Start time / End time pair shared by New appointment, Edit appointment
 // and Schedule request. The choices come from the clinic's opening hours for
 // the chosen date (Settings -> Operating Hours): nothing on a closed day,
 // nothing before opening or after closing, and on today's date the start
 // times that have already passed are greyed out. Times inside another
-// booking are greyed out too. The database checks the same rules again.
+// booking are greyed out too, and a whole-day clinic closure (Settings ->
+// Closures) disables both selects. The database checks the same rules again.
 //
 // onChange receives the select's change event; the selects are named
 // "startTime" and "endTime", like the forms' own fields.
@@ -28,7 +30,11 @@ export default function TimeSlotSelects({
   // Today after the last start time: the day is open but nothing is left.
   const isClosedForToday =
     Boolean(slots?.isOpen) && slots.startOptions.every((slot) => slot.isPast);
-  const canPickTime = Boolean(slots?.isOpen) && !isClosedForToday;
+  // A whole-day closure arrives as a 00:00-24:00 booked range. Every slot
+  // would be greyed out, so the selects are disabled with one clear message
+  // instead of a list of choices that can't be picked.
+  const isClosedByClosure = Boolean(slots?.isOpen) && hasWholeDayClosure(bookedRanges);
+  const canPickTime = Boolean(slots?.isOpen) && !isClosedForToday && !isClosedByClosure;
   // An end time means nothing without a start, so it waits for one.
   const canPickEnd = canPickTime && Boolean(startTime);
 
@@ -116,12 +122,19 @@ export default function TimeSlotSelects({
           {closedDayMessage(slots.dayName)}
         </p>
       )}
-      {isClosedForToday && (
+      {/* Only one closed message at a time: a closure on today's date after
+          closing time would otherwise show two. */}
+      {isClosedForToday && !isClosedByClosure && (
         <p role="alert" className="text-sm text-red-600">
           The clinic has closed for today. Pick another date.
         </p>
       )}
-      {slots?.isOpen && !isClosedForToday && (
+      {isClosedByClosure && (
+        <p role="alert" className="text-sm text-red-600">
+          The clinic is closed on that date. Pick another date.
+        </p>
+      )}
+      {canPickTime && (
         <p className="text-sm text-gray-600">
           Open {formatTime(slots.openTime)} to {formatTime(slots.closeTime)} on {slots.dayName}s.
         </p>

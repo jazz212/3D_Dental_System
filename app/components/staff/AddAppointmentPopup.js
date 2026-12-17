@@ -9,6 +9,7 @@ import {
 } from "./staffStyles";
 import {
   createAppointment,
+  estimateDurationMinutes,
   fetchBookedRanges,
   translateAppointmentError,
   SERVICE_OPTIONS,
@@ -17,7 +18,9 @@ import {
   getLocalDateString,
   isStartSlotTaken,
   isEndSlotTaken,
+  suggestEndTime,
 } from "@/lib/appointmentTimes";
+import { slotOptionsForDate } from "@/lib/clinicHours";
 import { useClinicHours } from "@/lib/useClinicHours";
 import { phoneNumberProblem } from "@/lib/phoneNumber";
 import { emailProblem } from "@/lib/emailAddress";
@@ -46,6 +49,20 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
   const [booked, setBooked] = useState({ date: "", ranges: [] });
   const bookedRanges = booked.date === formData.date ? booked.ranges : [];
   const { weekHours, hoursFailed } = useClinicHours();
+  // The end time is filled in from the ticked services until staff pick one
+  // themselves; after that their choice is never overwritten.
+  const [endTimeChosenByHand, setEndTimeChosenByHand] = useState(false);
+  const daySlots =
+    formData.date && weekHours ? slotOptionsForDate(weekHours, formData.date, new Date()) : null;
+
+  // Start time + how long the ticked services usually take. "" when there is
+  // nothing to base it on or the result doesn't fit (past closing, or into
+  // another booking), so the end is left for staff to choose.
+  const suggestedEndFor = (startTime, services) => {
+    if (!startTime || services.length === 0 || !daySlots?.isOpen) return "";
+    const durationMinutes = estimateDurationMinutes(services);
+    return suggestEndTime(startTime, durationMinutes, daySlots.endOptions, bookedRanges) || "";
+  };
 
   useEffect(() => {
     if (!formData.date) return;
@@ -82,6 +99,16 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
     // or a closed day), so a new date clears them.
     if (name === "date") {
       setFormData((prev) => ({ ...prev, date: value, startTime: "", endTime: "" }));
+      setEndTimeChosenByHand(false);
+    } else if (name === "endTime") {
+      setFormData((prev) => ({ ...prev, endTime: value }));
+      setEndTimeChosenByHand(true);
+    } else if (name === "startTime" && !endTimeChosenByHand) {
+      setFormData((prev) => ({
+        ...prev,
+        startTime: value,
+        endTime: suggestedEndFor(value, prev.services),
+      }));
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
@@ -91,12 +118,20 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
   };
 
   const toggleService = (service) => {
-    setFormData((prev) => ({
-      ...prev,
-      services: prev.services.includes(service)
-        ? prev.services.filter((s) => s !== service)
-        : [...prev.services, service],
-    }));
+    const nextServices = formData.services.includes(service)
+      ? formData.services.filter((s) => s !== service)
+      : [...formData.services, service];
+    // A different set of services takes a different time, so an end that was
+    // filled in automatically follows along (and clears when none are ticked).
+    if (!endTimeChosenByHand && formData.startTime) {
+      setFormData((prev) => ({
+        ...prev,
+        services: nextServices,
+        endTime: suggestedEndFor(prev.startTime, nextServices),
+      }));
+    } else {
+      setFormData((prev) => ({ ...prev, services: nextServices }));
+    }
     setFieldErrors((prev) => ({ ...prev, service: false }));
     setError(null);
     setSuccess(false);
@@ -220,6 +255,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
         services: [],
         notes: "",
       });
+      setEndTimeChosenByHand(false);
       // Clear field errors after successful submit
       setFieldErrors({
         patientName: false,
@@ -254,9 +290,18 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
       services: [],
       notes: "",
     });
+    setEndTimeChosenByHand(false);
     setError(null);
     setSuccess(false);
   };
+
+  // Shown under the times once services are ticked, so staff can see where a
+  // filled-in end time came from, or why none was filled in.
+  const durationMinutes = estimateDurationMinutes(formData.services);
+  const endDoesNotFit =
+    Boolean(formData.startTime) &&
+    !endTimeChosenByHand &&
+    suggestedEndFor(formData.startTime, formData.services) === "";
 
   return (
     <Dialog title="New appointment" onClose={onClose} wide>
@@ -274,6 +319,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
                 onTypeName={handlePatientNameTyped}
                 onSelectPatient={handlePatientSelected}
                 inputClassName={fieldClass(fieldErrors.patientName)}
+                maxLength={100}
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -339,6 +385,13 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
             startError={fieldErrors.startTime}
             endError={fieldErrors.endTime}
           />
+          {formData.services.length > 0 && (
+            <p className="text-sm text-gray-600">
+              Ticked services take about {durationMinutes} minutes.
+              {endDoesNotFit &&
+                " That doesn't fit after this start time, so pick the end time yourself."}
+            </p>
+          )}
 
           {/* Services — tick all that apply */}
           <div className="flex flex-col gap-1.5">
@@ -373,6 +426,7 @@ export default function NewAppointment({ onClose, onAppointmentAdded, initialPat
               id="new-notes"
               name="notes"
               rows={4}
+              maxLength={1000}
               placeholder="Optional notes or special instructions..."
               value={formData.notes}
               onChange={handleChange}

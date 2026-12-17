@@ -21,6 +21,8 @@ export default function PatientPicker({
   // What the line under the box says while no patient is picked. Edit
   // passes its own, because there a visit keeps its current patient.
   unlinkedHint = "Not linked: pick a registered patient from the list, or they're registered at intake.",
+  // Optional length limit for the name. Left out, the box has no limit.
+  maxLength,
 }) {
   const [results, setResults] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -118,6 +120,7 @@ export default function PatientPicker({
         }
         autoComplete="off"
         placeholder="Search or type full name"
+        maxLength={maxLength}
         value={patientName}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
