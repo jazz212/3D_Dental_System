@@ -10,11 +10,13 @@ import {
   ArchiveRestore,
 } from "lucide-react";
 import {
+  fetchPatientsForExport,
   fetchPatientsPage,
   setPatientArchived,
   AGE_GROUPS,
 } from "@/lib/patients";
 import { formatStoredAge } from "@/lib/age";
+import { buildPatientsCsv, patientsExportFileName } from "@/lib/patientExport";
 import Pagination from "./Pagination";
 import TableFillerRows from "./TableFillerRows";
 import {
@@ -49,10 +51,22 @@ const EMPTY_FILTERS = {
 
 function formatRegisteredDate(timestamp) {
   return new Date(timestamp).toLocaleDateString("en-US", {
+    timeZone: "Asia/Manila",
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+}
+
+// Hands the text to the browser as a file download, through a link that is
+// clicked by code and then thrown away.
+function downloadCsvFile(fileName, csvText) {
+  const fileUrl = URL.createObjectURL(new Blob([csvText], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = fileUrl;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(fileUrl);
 }
 
 export default function PatientRecords() {
@@ -70,6 +84,7 @@ export default function PatientRecords() {
   // Bumping this number re-runs the fetch effect (after archive/restore).
   const [refreshKey, setRefreshKey] = useState(0);
   const [archivingId, setArchivingId] = useState(null);
+  const [isExporting, setIsExporting] = useState(false);
   const patientsPerPage = 10;
 
   const activeTabIndex = STATUS_TABS.findIndex(
@@ -125,6 +140,20 @@ export default function PatientRecords() {
       );
     } finally {
       setArchivingId(null);
+    }
+  };
+
+  // Exports every patient the current tab, search and filters match.
+  const handleExport = async () => {
+    setIsExporting(true);
+    setError(null);
+    try {
+      const matchingPatients = await fetchPatientsForExport(filters);
+      downloadCsvFile(patientsExportFileName(), buildPatientsCsv(matchingPatients));
+    } catch {
+      setError("The patient list wasn't exported. Check your connection and try again.");
+    } finally {
+      setIsExporting(false);
     }
   };
 
@@ -255,8 +284,15 @@ export default function PatientRecords() {
               <SlidersHorizontal aria-hidden="true" className="w-4 h-4" />
               {panelFilterCount > 0 ? `Filter (${panelFilterCount})` : "Filter"}
             </button>
-            <button type="button" className={secondaryButtonClass}>
-              Export
+            <button
+              type="button"
+              onClick={handleExport}
+              // While a search or filter loads, the count shown is still the old one.
+              disabled={isExporting || loading || totalPatients === 0}
+              title="Download the listed patients as a spreadsheet (CSV)"
+              className={secondaryButtonClass}
+            >
+              {isExporting ? "Exporting..." : "Export"}
             </button>
           </div>
         </div>
