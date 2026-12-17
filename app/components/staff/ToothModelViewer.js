@@ -213,6 +213,14 @@ function loadToothTemplates(dentition) {
   return dentitionCache.get(dentition);
 }
 
+// Starts loading a tooth set before any chart is open. The chart then shares
+// this same load, finished or still running, instead of starting its own.
+// A failure is ignored here: the cache above drops a failed load, so the
+// chart tries again and shows its own error.
+export function preloadTeeth(dentition) {
+  loadToothTemplates(dentition).catch(() => {});
+}
+
 // presets.json serves both dentitions, so it is fetched once per session and
 // its parsed contents (about 0.5 MB) are kept for the session.
 let presetManifestLoading = null;

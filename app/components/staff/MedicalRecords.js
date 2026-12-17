@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { fetchPatientRecord } from "@/lib/patients";
 import { formatStoredAge } from "@/lib/age";
+import { dentitionOn } from "@/lib/dentition";
 import { fetchPatientAppointments } from "@/lib/appointments";
-import { formatTime, getLocalDateString } from "@/lib/appointmentTimes";
+import { formatTime, getClinicDateString, getLocalDateString } from "@/lib/appointmentTimes";
 import { fetchPatientImages } from "@/lib/patientImages";
 import { fetchConsentForPrint, fetchLatestConsent } from "@/lib/patientConsents";
 import { fetchDiagnosticTests } from "@/lib/diagnosticTests";
@@ -161,6 +162,30 @@ export default function MedicalRecords({ patientId, savedToExisting = false }) {
   );
 }
 
+// The 3D chart's teeth are about 16 MB, downloaded on the first visit. Staff
+// usually open the chart from this page, so the patient's set (adult or baby)
+// starts loading here in the background. It waits for canStart (this page's
+// own data goes first) and then for the browser to be idle.
+function usePreloadedTeeth(dentition, canStart) {
+  useEffect(() => {
+    if (!canStart) return;
+
+    // Imported only now, so three.js isn't added to this page's own code. A
+    // failed import is ignored: the chart page loads the viewer itself.
+    const startPreload = () => {
+      import("./ToothModelViewer").then(({ preloadTeeth }) => preloadTeeth(dentition)).catch(() => {});
+    };
+
+    // Safari has no requestIdleCallback.
+    if (!window.requestIdleCallback) {
+      const timeoutId = setTimeout(startPreload, 1000);
+      return () => clearTimeout(timeoutId);
+    }
+    const idleId = window.requestIdleCallback(startPreload);
+    return () => window.cancelIdleCallback(idleId);
+  }, [dentition, canStart]);
+}
+
 /* ---------- The loaded record ---------- */
 function PatientRecordView({ record, onPatientUpdated }) {
   const { patient, medicalHistory, examinations } = record;
@@ -239,6 +264,14 @@ function PatientRecordView({ record, onPatientUpdated }) {
       ignore = true;
     };
   }, [patient.id, imagesRefreshKey]);
+
+  const hasPageDataSettled =
+    appointmentsState !== "loading" && imagesState !== "loading" && intakeExtrasState !== "loading";
+  const dentitionToday = dentitionOn(getClinicDateString(), {
+    dateOfBirth: patient.date_of_birth,
+    age: patient.age,
+  });
+  usePreloadedTeeth(dentitionToday, hasPageDataSettled);
 
   const refreshVisits = () => setVisitsRefreshKey((previous) => previous + 1);
   const refreshImages = () => setImagesRefreshKey((previous) => previous + 1);
